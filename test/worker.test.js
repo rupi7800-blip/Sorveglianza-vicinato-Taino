@@ -1,0 +1,113 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { createECDH, createPublicKey, randomBytes, verify } from 'node:crypto';
+import * as ece from 'http_ece';
+import worker from '../src/worker.js';
+
+// Sostituto minimo di D1 sopra SQLite in memoria.
+function d1() {
+  const db = new DatabaseSync(':memory:');
+  db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+  return {
+    prepare(sql) {
+      let v = [];
+      const q = {
+        bind: (...x) => { v = x; return q; },
+        first: async () => db.prepare(sql).get(...v) ?? null,
+        all: async () => ({ results: db.prepare(sql).all(...v) }),
+        run: async () => ({ meta: { last_row_id: Number(db.prepare(sql).run(...v).lastInsertRowid) } }),
+      };
+      return q;
+    },
+  };
+}
+
+async function ambiente() {
+  const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const env = {
+    DB: d1(), ZONE: 'Taino centro,Cheglio', APPROVAZIONE: 'si', CONTATTO_PUSH: 'https://example.org',
+    CODICE_COORDINATORE: 'codice-di-prova-lungo',
+    VAPID_PUBBLICA: Buffer.from(await crypto.subtle.exportKey('raw', publicKey)).toString('base64url'),
+    VAPID_PRIVATA: (await crypto.subtle.exportKey('jwk', privateKey)).d,
+  };
+  const attese = [];
+  const chiama = async (metodo, percorso, gettone, corpo) => {
+    const r = await worker.fetch(new Request('https://x.test/api/' + percorso, {
+      method: metodo, headers: gettone ? { Authorization: 'Bearer ' + gettone } : {},
+      body: corpo && JSON.stringify(corpo),
+    }), env, { waitUntil: (p) => attese.push(p) });
+    await Promise.all(attese.splice(0));
+    return { stato: r.status, dati: await r.json() };
+  };
+  const registra = async (nome) =>
+    (await chiama('POST', 'registrazione', null, { nome, cognome: 'Prova', indirizzo: 'Via di prova 1' })).dati.gettone;
+  return { env, chiama, registra };
+}
+
+function telefono(endpoint = 'https://fcm.googleapis.com/fcm/send/abc') {
+  const ecdh = createECDH('prime256v1');
+  ecdh.generateKeys();
+  const auth = randomBytes(16);
+  return { ecdh, auth, iscrizione: { endpoint, keys: { p256dh: ecdh.getPublicKey('base64url'), auth: auth.toString('base64url') } } };
+}
+
+const furto = { tipo: 'furto', zona: 'Cheglio', luogo: 'Via di prova', descrizione: 'Descrizione di prova' };
+
+test('registrazione, approvazione, segnalazione e notifica cifrata', async (t) => {
+  const { env, chiama, registra } = await ambiente();
+  const capo = await registra('Capo');
+  const vicino = await registra('Vicino');
+
+  assert.equal((await chiama('GET', 'segnalazioni', vicino)).stato, 403);
+  assert.equal((await chiama('POST', 'coordinatore', capo, { codice: 'sbagliato' })).stato, 403);
+  assert.equal((await chiama('POST', 'coordinatore', capo, { codice: env.CODICE_COORDINATORE })).stato, 200);
+  const elenco = (await chiama('GET', 'utenti', capo)).dati;
+  const id = elenco.find((u) => u.nome === 'Vicino').id;
+  assert.equal((await chiama('POST', `utenti/${id}`, capo, { stato: 'approvato' })).stato, 200);
+  assert.equal((await chiama('GET', 'utenti', vicino)).stato, 403);
+
+  const tel = telefono();
+  assert.equal((await chiama('POST', 'notifiche', vicino, tel.iscrizione)).stato, 200);
+
+  const inviate = [];
+  t.mock.method(globalThis, 'fetch', async (url, opz) => { inviate.push({ url, ...opz }); return new Response(null, { status: 201 }); });
+  assert.equal((await chiama('POST', 'segnalazioni', capo, furto)).stato, 201);
+  assert.equal(inviate.length, 1);
+
+  const chiaro = ece.decrypt(Buffer.from(inviate[0].body), { version: 'aes128gcm', privateKey: tel.ecdh, authSecret: tel.auth.toString('base64url') });
+  const messaggio = JSON.parse(chiaro.toString());
+  assert.equal(messaggio.titolo, '🚨 FURTO – Cheglio');
+  assert.equal(messaggio.testo, 'Via di prova: Descrizione di prova');
+
+  const [, jwt, k] = inviate[0].headers.Authorization.match(/^vapid t=(.+), k=(.+)$/);
+  const [testa, corpo, firma] = jwt.split('.');
+  const punto = Buffer.from(k, 'base64url');
+  const chiave = createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: punto.subarray(1, 33).toString('base64url'), y: punto.subarray(33).toString('base64url') } });
+  assert.ok(verify('sha256', Buffer.from(`${testa}.${corpo}`), { key: chiave, dsaEncoding: 'ieee-p1363' }, Buffer.from(firma, 'base64url')));
+
+  const viste = (await chiama('GET', 'segnalazioni', vicino)).dati;
+  assert.equal(viste[0].autore, 'Capo P.');
+  assert.equal(viste[0].indirizzo, undefined);
+
+  assert.equal((await chiama('POST', 'segnalazioni', capo, furto)).stato, 429);
+  assert.equal((await chiama('DELETE', `segnalazioni/${viste[0].id}`, vicino)).stato, 403);
+  assert.equal((await chiama('DELETE', `segnalazioni/${viste[0].id}`, capo)).stato, 200);
+
+  await chiama('POST', `utenti/${id}`, capo, { stato: 'bloccato' });
+  assert.equal((await chiama('GET', 'segnalazioni', vicino)).stato, 403);
+});
+
+test('rifiuta dati non validi', async () => {
+  const { env, chiama, registra } = await ambiente();
+  assert.equal((await chiama('POST', 'registrazione', null, { nome: 'Solo' })).stato, 400);
+  assert.equal((await chiama('GET', 'segnalazioni', 'inventato')).stato, 401);
+  env.APPROVAZIONE = 'no';
+  const g = await registra('Uno');
+  assert.equal((await chiama('POST', 'segnalazioni', g, { ...furto, tipo: 'constructor' })).stato, 400);
+  assert.equal((await chiama('POST', 'segnalazioni', g, { ...furto, zona: 'Altrove' })).stato, 400);
+  for (const endpoint of ['https://cattivo.example/x', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.cattivo.example/x']) {
+    assert.equal((await chiama('POST', 'notifiche', g, telefono(endpoint).iscrizione)).stato, 400);
+  }
+});

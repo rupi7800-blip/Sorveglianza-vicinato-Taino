@@ -1,0 +1,18 @@
+{
+  "name": "vicinato-taino",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public", "binding": "ASSETS" },
+  "d1_databases": [
+    // Dopo "wrangler d1 create vicinato" incollare qui l'identificativo vero.
+    { "binding": "DB", "database_name": "vicinato", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "vars": {
+    // Zone separate da virgola: si possono cambiare liberamente.
+    "ZONE": "Taino centro,Cheglio,Altra zona",
+    // "si" = il coordinatore approva ogni nuovo iscritto; "no" = accesso immediato.
+    "APPROVAZIONE": "si",
+    "CONTATTO_PUSH": "https://github.com/rupi7800-blip"
+  }
+  // Segreti (mai scritti qui): VAPID_PUBBLICA, VAPID_PRIVATA, CODICE_COORDINATORE
+}

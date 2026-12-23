@@ -1,0 +1,17 @@
+{
+  "name": "sorveglianza-vicinato-taino",
+  "private": true,
+  "type": "module",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "avvia": "wrangler dev",
+    "pubblica": "wrangler deploy",
+    "database-locale": "wrangler d1 execute vicinato --local --file=schema.sql",
+    "chiavi": "node script/chiavi.js",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "http_ece": "^1.2.0",
+    "wrangler": "^4.0.0"
+  }
+}
