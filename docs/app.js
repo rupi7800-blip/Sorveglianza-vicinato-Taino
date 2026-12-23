@@ -232,7 +232,7 @@ function ingrandisci(grande) {
 
 function avviaModifica(s) {
   inModifica = s.id;
-  originePunto = '';
+  originePunto = s.lat !== null ? 'mano' : '';
   $('#esito-ricerca').textContent = '';
   $('#file').value = '';
   const modulo = $('#segnalazione');
@@ -388,7 +388,7 @@ alInvio('#segnalazione', async (dati, modulo) => {
   const errori = await caricaFile(id || esito.id, files);
   chiudiModulo();
   await mostraSegnalazioni();
-  const fatto = id ? 'Segnalazione modificata.' : 'Segnalazione inviata.';
+  const fatto = (id ? 'Segnalazione modificata.' : 'Segnalazione inviata.') + (id ? nota.replace('\n\n', ' ') : '');
   avvisa(errori.length ? `${fatto} File non caricati: ${errori.join('; ')}. Usa «Modifica» per riprovare.` : fatto);
 });
 $('#annulla').onclick = chiudiModulo;
