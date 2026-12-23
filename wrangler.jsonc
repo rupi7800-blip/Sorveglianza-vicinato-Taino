@@ -2,6 +2,7 @@
   "name": "vicinato-taino",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
+  "triggers": { "crons": ["17 3 * * *"] },
   "assets": { "directory": "public", "binding": "ASSETS" },
   "d1_databases": [
     // Dopo "wrangler d1 create vicinato" incollare qui l'identificativo vero.

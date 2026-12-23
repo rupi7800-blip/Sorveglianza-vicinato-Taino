@@ -46,7 +46,7 @@ function alInvio(selettore, azione) {
   $(selettore).addEventListener('submit', (ev) => {
     ev.preventDefault();
     const modulo = ev.target;
-    esegui(modulo.querySelector('button'), () => azione(Object.fromEntries(new FormData(modulo)), modulo));
+    esegui(modulo.querySelector('button:not([type=button])'), () => azione(Object.fromEntries(new FormData(modulo)), modulo));
   });
 }
 
@@ -229,6 +229,8 @@ async function disegna() {
     }
   }
   $('#registrazione').hidden = !!io;
+  // Su iPhone va aggiunta alla Home prima di registrarsi: lì la memoria è separata.
+  $('#nota-iphone').hidden = !(/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone);
   $('#attesa').hidden = io?.stato !== 'attesa';
   $('#accesso-coordinatore').hidden = io?.stato !== 'attesa';
   $('#app').hidden = io?.stato !== 'approvato';
@@ -287,7 +289,8 @@ document.addEventListener('visibilitychange', () => {
 (async () => {
   try {
     if ('serviceWorker' in navigator) {
-      await navigator.serviceWorker.register('sw.js');
+      // Se non riesce si perdono le notifiche, ma si può comunque segnalare.
+      await navigator.serviceWorker.register('sw.js').catch(() => {});
       navigator.serviceWorker.addEventListener('message', async (e) => {
         if (io?.stato !== 'approvato') return;
         await mostraSegnalazioni().catch(() => {});

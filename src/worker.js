@@ -93,7 +93,7 @@ async function avvisaTutti(env, segnalazione, autore) {
     testo: Array.from(`${luogo ? luogo + ': ' : ''}${descrizione}`).slice(0, 180).join(''),
     id,
   };
-  await Promise.allSettled(results.map(async (i) => {
+  const esiti = await Promise.allSettled(results.map(async (i) => {
     const r = await inviaPush(i, messaggio, env);
     if (r.status === 404 || r.status === 410) {
       await env.DB.prepare('DELETE FROM iscrizioni WHERE endpoint = ?').bind(i.endpoint).run();
@@ -101,6 +101,7 @@ async function avvisaTutti(env, segnalazione, autore) {
       console.log('Notifica non consegnata', r.status);
     }
   }));
+  for (const e of esiti) if (e.status === 'rejected') console.error('Notifica fallita', e.reason?.message);
 }
 
 async function api(request, env, ctx) {
@@ -245,6 +246,11 @@ async function api(request, env, ctx) {
 }
 
 export default {
+  // Ogni notte cancella le segnalazioni scadute, anche se nessuno apre l'elenco.
+  async scheduled(evento, env) {
+    await env.DB.prepare('DELETE FROM segnalazioni WHERE creato < ?')
+      .bind(Date.now() - GIORNI_CONSERVAZIONE * 86400000).run();
+  },
   async fetch(request, env, ctx) {
     if (!new URL(request.url).pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
