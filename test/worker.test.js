@@ -27,10 +27,15 @@ function d1() {
   };
 }
 
+function kv() {
+  const m = new Map();
+  return { m, put: async (k, v) => m.set(k, v), get: async (k) => m.get(k) ?? null, delete: async (k) => m.delete(k) };
+}
+
 async function ambiente() {
   const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const env = {
-    DB: d1(), ZONE: 'Taino centro,Cheglio', APPROVAZIONE: 'si', CONTATTO_PUSH: 'https://example.org',
+    DB: d1(), ALLEGATI: kv(), ZONE: 'Taino centro,Cheglio', APPROVAZIONE: 'si', CONTATTO_PUSH: 'https://example.org',
     CODICE_COORDINATORE: 'codice-di-prova-lungo',
     VAPID_PUBBLICA: Buffer.from(await crypto.subtle.exportKey('raw', publicKey)).toString('base64url'),
     VAPID_PRIVATA: (await crypto.subtle.exportKey('jwk', privateKey)).d,
@@ -46,7 +51,10 @@ async function ambiente() {
   };
   const registra = async (nome) =>
     (await chiama('POST', 'registrazione', null, { nome, cognome: 'Prova', indirizzo: 'Via di prova 1' })).dati.gettone;
-  return { env, chiama, registra };
+  const scambia = (metodo, percorso, gettone, corpo) => worker.fetch(new Request('https://x.test/api/' + percorso, {
+    method: metodo, headers: { Authorization: 'Bearer ' + gettone }, body: corpo,
+  }), env, { waitUntil() {} });
+  return { env, chiama, registra, scambia };
 }
 
 function telefono(endpoint = 'https://fcm.googleapis.com/fcm/send/abc') {
@@ -154,4 +162,34 @@ test('modifica solo da chi ha inviato, con punto sulla mappa', async (t) => {
   assert.deepEqual([s.mia, s.descrizione, s.lat], [1, 'Testo corretto', null]);
   assert.ok(s.modificato);
   assert.equal(inviate.length, 0);
+});
+
+test('foto e video: controlli, accesso riservato e cancellazione', async () => {
+  const { env, chiama, registra, scambia } = await ambiente();
+  env.APPROVAZIONE = 'no';
+  const autore = await registra('Autore');
+  const altro = await registra('Altro');
+  const { id } = (await chiama('POST', 'segnalazioni', autore, furto)).dati;
+  const foto = new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]);
+  const su = (g, dati) => scambia('POST', `segnalazioni/${id}/allegati`, g, dati);
+
+  assert.equal((await su(altro, foto)).status, 403);
+  assert.equal((await su(autore, new TextEncoder().encode('<html>'))).status, 415);
+  assert.equal((await su(autore, new Uint8Array(20 * 1024 * 1024 + 1))).status, 413);
+  for (let i = 0; i < 4; i++) assert.equal((await su(autore, foto)).status, 201);
+  assert.equal((await su(autore, foto)).status, 400);
+  assert.equal(env.ALLEGATI.m.size, 4);
+
+  const [{ allegati }] = (await chiama('GET', 'segnalazioni', altro)).dati;
+  const letta = await scambia('GET', `allegati/${allegati[0].id}`, altro);
+  assert.equal(letta.headers.get('Content-Type'), 'image/jpeg');
+  assert.deepEqual(new Uint8Array(await letta.arrayBuffer()), foto);
+  assert.equal((await scambia('GET', `allegati/${allegati[0].id}`, 'estraneo')).status, 401);
+  assert.equal((await scambia('DELETE', `allegati/${allegati[0].id}`, altro)).status, 403);
+  assert.equal((await scambia('DELETE', `allegati/${allegati[0].id}`, autore)).status, 200);
+  assert.equal(env.ALLEGATI.m.size, 3);
+
+  await chiama('POST', 'coordinatore', altro, { codice: env.CODICE_COORDINATORE });
+  assert.equal((await chiama('DELETE', `segnalazioni/${id}`, altro)).stato, 200);
+  assert.equal(env.ALLEGATI.m.size, 0);
 });

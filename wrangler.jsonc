@@ -8,6 +8,8 @@
     // Dopo "wrangler d1 create vicinato" incollare qui l'identificativo vero.
     { "binding": "DB", "database_name": "vicinato", "database_id": "00000000-0000-0000-0000-000000000000" }
   ],
+  // Foto e video. Dopo "wrangler kv namespace create ALLEGATI" incollare l'identificativo.
+  "kv_namespaces": [{ "binding": "ALLEGATI", "id": "00000000000000000000000000000000" }],
   "vars": {
     // Zone separate da virgola: si possono cambiare liberamente.
     "ZONE": "Taino centro,Cheglio,Altra zona",

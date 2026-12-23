@@ -8,6 +8,9 @@ export const TIPI = {
 };
 const GIORNI_CONSERVAZIONE = 30;
 const MAX_IN_ATTESA = 200;
+const MAX_ALLEGATI = 4;
+// Il deposito KV accetta al massimo 25 MB per file.
+const MAX_BYTE = 20 * 1024 * 1024;
 // Si accettano solo i servizi di notifica dei produttori di navigatori.
 const SERVIZI_PUSH = [/^fcm\.googleapis\.com$/, /\.push\.apple\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/];
 
@@ -48,6 +51,36 @@ function segnalazioneValida(corpo, env) {
     throw new Errore(400, 'Posizione non valida');
   }
   return { tipo, zona, luogo, descrizione, lat, lon };
+}
+
+// Il tipo si riconosce dal contenuto, non da quello dichiarato.
+function riconosci(b) {
+  const inizia = (...v) => v.every((x, i) => b[i] === x);
+  const testo = (da, a) => String.fromCharCode(...b.subarray(da, a));
+  if (inizia(0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (inizia(0x89, 0x50, 0x4e, 0x47)) return 'image/png';
+  if (testo(0, 4) === 'RIFF' && testo(8, 12) === 'WEBP') return 'image/webp';
+  if (inizia(0x1a, 0x45, 0xdf, 0xa3)) return 'video/webm';
+  if (testo(4, 8) === 'ftyp') {
+    const marca = testo(8, 12);
+    if (/^(heic|heix|mif1|avif)/.test(marca)) return null;
+    return marca.startsWith('qt') ? 'video/quicktime' : 'video/mp4';
+  }
+  return null;
+}
+
+// Cancella gli allegati scelti, sia il file sia la riga.
+async function cancellaAllegati(env, condizione, ...valori) {
+  const { results } = await env.DB.prepare(`SELECT id, chiave FROM allegati WHERE ${condizione}`).bind(...valori).all();
+  for (const a of results) {
+    await env.ALLEGATI.delete(a.chiave);
+    await env.DB.prepare('DELETE FROM allegati WHERE id = ?').bind(a.id).run();
+  }
+}
+
+async function cancellaScadute(env, limite) {
+  await cancellaAllegati(env, 'segnalazione_id IN (SELECT id FROM segnalazioni WHERE creato < ?)', limite);
+  await env.DB.prepare('DELETE FROM segnalazioni WHERE creato < ?').bind(limite).run();
 }
 
 async function utenteDa(request, env) {
@@ -107,7 +140,9 @@ async function avvisaTutti(env, segnalazione, autore) {
 async function api(request, env, ctx) {
   const { pathname } = new URL(request.url);
   const rotta = `${request.method} ${pathname}`;
-  const corpo = ['POST', 'PUT'].includes(request.method) ? await request.json().catch(() => ({})) : null;
+  // Il corpo dei file si legge più avanti, così com'è.
+  const corpo = ['POST', 'PUT'].includes(request.method) && !pathname.endsWith('/allegati')
+    ? await request.json().catch(() => ({})) : null;
 
   if (rotta === 'GET /api/configurazione') {
     const centro = (env.CENTRO || '45.763,8.617').split(',').map(Number);
@@ -164,14 +199,17 @@ async function api(request, env, ctx) {
 
   if (rotta === 'GET /api/segnalazioni') {
     soloApprovati(u);
-    await env.DB.prepare('DELETE FROM segnalazioni WHERE creato < ?').bind(limite).run();
+    await cancellaScadute(env, limite);
     const { results } = await env.DB.prepare(
       `SELECT s.id, s.tipo, s.zona, s.luogo, s.descrizione, s.creato, s.modificato, s.lat, s.lon,
               s.utente_id = ?1 AS mia,
               u.nome || ' ' || substr(u.cognome, 1, 1) || '.' AS autore
        FROM segnalazioni s JOIN utenti u ON u.id = s.utente_id
        ORDER BY s.creato DESC LIMIT 100`).bind(u.id).all();
-    return risposta(results);
+    const allegati = await env.DB.prepare('SELECT id, segnalazione_id, mime FROM allegati ORDER BY id').all();
+    return risposta(results.map((s) => ({
+      ...s, allegati: allegati.results.filter((a) => a.segnalazione_id === s.id).map(({ id, mime }) => ({ id, mime })),
+    })));
   }
 
   if (rotta === 'POST /api/segnalazioni') {
@@ -203,9 +241,60 @@ async function api(request, env, ctx) {
     return risposta({ ok: true });
   }
 
+  const carica = rotta.match(/^POST \/api\/segnalazioni\/(\d+)\/allegati$/);
+  if (carica) {
+    soloApprovati(u);
+    const id = Number(carica[1]);
+    const sua = await env.DB.prepare('SELECT creato FROM segnalazioni WHERE id = ? AND utente_id = ? AND creato >= ?')
+      .bind(id, u.id, limite).first();
+    if (!sua) throw new Errore(403, 'Puoi aggiungere file solo alle tue segnalazioni');
+    const troppo = new Errore(413, 'File troppo grande: massimo 20 MB');
+    if (Number(request.headers.get('Content-Length')) > MAX_BYTE) throw troppo;
+    const dati = new Uint8Array(await request.arrayBuffer());
+    if (dati.length > MAX_BYTE) throw troppo;
+    const mime = riconosci(dati);
+    if (!mime) throw new Errore(415, 'Sono ammesse solo foto e video');
+    const chiave = crypto.randomUUID();
+    const { meta } = await env.DB.prepare(
+      `INSERT INTO allegati (segnalazione_id, mime, chiave) SELECT ?1, ?2, ?3
+       WHERE (SELECT COUNT(*) FROM allegati WHERE segnalazione_id = ?1) < ?4`)
+      .bind(id, mime, chiave, MAX_ALLEGATI).run();
+    if (!meta.changes) throw new Errore(400, `Al massimo ${MAX_ALLEGATI} file per segnalazione`);
+    // Il deposito li elimina da solo alla scadenza della segnalazione.
+    const scadenza = Math.floor((sua.creato + GIORNI_CONSERVAZIONE * 86400000) / 1000);
+    try {
+      await env.ALLEGATI.put(chiave, dati, { expiration: Math.max(scadenza, Math.floor(Date.now() / 1000) + 120) });
+    } catch (e) {
+      await env.DB.prepare('DELETE FROM allegati WHERE chiave = ?').bind(chiave).run();
+      throw e;
+    }
+    return risposta({ id: meta.last_row_id }, 201);
+  }
+
+  const allegato = rotta.match(/^(GET|DELETE) \/api\/allegati\/(\d+)$/);
+  if (allegato) {
+    soloApprovati(u);
+    const a = await env.DB.prepare(
+      `SELECT a.id, a.mime, a.chiave, s.utente_id FROM allegati a
+       JOIN segnalazioni s ON s.id = a.segnalazione_id WHERE a.id = ? AND s.creato >= ?`)
+      .bind(Number(allegato[2]), limite).first();
+    if (!a) throw new Errore(404, 'File non trovato');
+    if (allegato[1] === 'DELETE') {
+      if (a.utente_id !== u.id && !u.coordinatore) throw new Errore(403, 'Non puoi togliere questo file');
+      await cancellaAllegati(env, 'id = ?', a.id);
+      return risposta({ ok: true });
+    }
+    const file = await env.ALLEGATI.get(a.chiave, 'arrayBuffer');
+    if (!file) throw new Errore(404, 'File non trovato');
+    return new Response(file, {
+      headers: { 'Content-Type': a.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=3600' },
+    });
+  }
+
   const cancella = rotta.match(/^DELETE \/api\/segnalazioni\/(\d+)$/);
   if (cancella) {
     soloCoordinatore(u);
+    await cancellaAllegati(env, 'segnalazione_id = ?', Number(cancella[1]));
     await env.DB.prepare('DELETE FROM segnalazioni WHERE id = ?').bind(Number(cancella[1])).run();
     return risposta({ ok: true });
   }
@@ -234,6 +323,7 @@ async function api(request, env, ctx) {
     soloCoordinatore(u);
     // Cancella tutti i dati dell'iscritto (mai quelli di un coordinatore).
     const scelti = '(SELECT id FROM utenti WHERE id = ?1 AND coordinatore = 0)';
+    await cancellaAllegati(env, `segnalazione_id IN (SELECT id FROM segnalazioni WHERE utente_id IN ${scelti})`, Number(elimina[1]));
     for (const sql of [
       `DELETE FROM iscrizioni WHERE utente_id IN ${scelti}`,
       `DELETE FROM segnalazioni WHERE utente_id IN ${scelti}`,
@@ -248,8 +338,7 @@ async function api(request, env, ctx) {
 export default {
   // Ogni notte cancella le segnalazioni scadute, anche se nessuno apre l'elenco.
   async scheduled(evento, env) {
-    await env.DB.prepare('DELETE FROM segnalazioni WHERE creato < ?')
-      .bind(Date.now() - GIORNI_CONSERVAZIONE * 86400000).run();
+    await cancellaScadute(env, Date.now() - GIORNI_CONSERVAZIONE * 86400000);
   },
   async fetch(request, env, ctx) {
     if (!new URL(request.url).pathname.startsWith('/api/')) return env.ASSETS.fetch(request);

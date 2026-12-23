@@ -13,6 +13,72 @@ function avvisa(testo) {
 
 function leggiGettone() { return localStorage.getItem('gettone'); }
 
+const autorizzazione = () => ({ Authorization: `Bearer ${leggiGettone() || ''}` });
+
+// Rimpicciolisce le foto (e con questo toglie i dati nascosti, posizione compresa).
+async function prepara(file) {
+  if (!file.type.startsWith('image/')) return file;
+  let immagine;
+  try { immagine = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch {
+    throw new Error(`Formato di foto non leggibile: ${file.name}`);
+  }
+  const scala = Math.min(1, 1600 / Math.max(immagine.width, immagine.height));
+  const tela = document.createElement('canvas');
+  tela.width = Math.round(immagine.width * scala);
+  tela.height = Math.round(immagine.height * scala);
+  tela.getContext('2d').drawImage(immagine, 0, 0, tela.width, tela.height);
+  return new Promise((si) => tela.toBlob(si, 'image/jpeg', 0.85));
+}
+
+async function caricaFile(id, files) {
+  const errori = [];
+  for (const file of files) {
+    try {
+      const corpo = await prepara(file);
+      if (corpo.size > 20 * 1024 * 1024) throw new Error(`${file.name} supera i 20 MB`);
+      const r = await fetch(`/api/segnalazioni/${id}/allegati`, { method: 'POST', headers: autorizzazione(), body: corpo });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).errore || 'Caricamento non riuscito');
+    } catch (e) { errori.push(e.message); }
+  }
+  return errori;
+}
+
+let indirizziTemporanei = [];
+function liberaFile() {
+  indirizziTemporanei.forEach(URL.revokeObjectURL);
+  indirizziTemporanei = [];
+  $('#d-allegati').replaceChildren();
+}
+
+function mostraAllegati(s) {
+  liberaFile();
+  for (const a of s.allegati) {
+    const riquadro = crea('div');
+    riquadro.append(crea('p', 'Carico il file…', 'nota'));
+    $('#d-allegati').append(riquadro);
+    fetch('/api/allegati/' + a.id, { headers: autorizzazione() }).then(async (r) => {
+      if (!r.ok) throw new Error();
+      const dati = await r.blob();
+      if (!riquadro.isConnected) return;
+      const indirizzo = URL.createObjectURL(dati);
+      indirizziTemporanei.push(indirizzo);
+      const video = a.mime.startsWith('video/');
+      const media = crea(video ? 'video' : 'img');
+      media.src = indirizzo;
+      if (video) { media.controls = true; media.playsInline = true; } else { media.alt = 'Foto della segnalazione'; }
+      riquadro.replaceChildren(media);
+      if (s.mia || io.coordinatore) {
+        riquadro.append(pulsante('Togli questo file', async () => {
+          if (!confirm('Togliere il file?')) return;
+          await chiama('allegati/' + a.id, 'DELETE');
+          riquadro.remove();
+          await mostraSegnalazioni();
+        }));
+      }
+    }).catch(() => riquadro.replaceChildren(crea('p', 'File non disponibile.', 'nota')));
+  }
+}
+
 async function chiama(percorso, metodo = 'GET', corpo) {
   const r = await fetch('/api/' + percorso, {
     method: metodo,
@@ -98,6 +164,7 @@ function apri(id) {
   $('#d-dati').textContent = dettagli(s);
   $('#d-testo').textContent = s.descrizione;
   $('#d-senza-punto').hidden = haPunto;
+  mostraAllegati(s);
   $('#modifica').hidden = !s.mia;
   $('#modifica').onclick = () => { $('#dettaglio').close(); avviaModifica(s); };
   ingrandisci(false);
@@ -150,6 +217,7 @@ async function mostraSegnalazioni() {
       crea('strong', intestazione(s)),
       crea('small', dettagli(s)),
       crea('p', s.descrizione),
+      crea('small', s.allegati.length ? `📎 ${s.allegati.length} tra foto e video` : ''),
       crea('span', 'Apri con mappa', 'collegamento'),
     );
     li.append(corpo);
@@ -250,11 +318,16 @@ alInvio('#registrazione', async (dati) => {
 });
 alInvio('#segnalazione', async (dati) => {
   const id = inModifica;
+  const files = [...$('#file').files];
+  if (files.length > 4) throw new Error('Al massimo 4 tra foto e video.');
   if (!id && !confirm('Inviare la segnalazione a tutti gli iscritti?')) return;
-  await chiama(id ? 'segnalazioni/' + id : 'segnalazioni', id ? 'PUT' : 'POST', dati);
+  const esito = await chiama(id ? 'segnalazioni/' + id : 'segnalazioni', id ? 'PUT' : 'POST', dati);
+  if (files.length) avvisa('Carico foto e video…');
+  const errori = await caricaFile(id || esito.id, files);
   chiudiModulo();
   await mostraSegnalazioni();
-  avvisa(id ? 'Segnalazione modificata.' : 'Segnalazione inviata.');
+  const fatto = id ? 'Segnalazione modificata.' : 'Segnalazione inviata.';
+  avvisa(errori.length ? `${fatto} File non caricati: ${errori.join('; ')}. Usa «Modifica» per riprovare.` : fatto);
 });
 $('#annulla').onclick = chiudiModulo;
 $('#scelta-punto').addEventListener('toggle', () => { if ($('#scelta-punto').open) apriMappaScelta(); });
@@ -269,6 +342,7 @@ $('#mia-posizione').onclick = (e) => esegui(e.target, async () => {
 });
 $('#ingrandisci').onclick = () => ingrandisci(!$('#riquadro-mappa').classList.contains('grande'));
 $('#chiudi').onclick = () => $('#dettaglio').close();
+$('#dettaglio').addEventListener('close', liberaFile);
 window.addEventListener('hashchange', apriDaIndirizzo);
 for (const s of ['#coordinatore', '#coordinatore-attesa']) {
   alInvio(s, async (dati, modulo) => {
@@ -285,6 +359,12 @@ $('#attiva-notifiche').onclick = (e) => esegui(e.target, async () => {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && io?.stato === 'approvato') mostraSegnalazioni().catch((e) => avvisa(e.message));
 });
+
+// Il collegamento all'APK compare solo su Android, fuori dall'app, e se il file è pubblicato.
+if (/Android/.test(navigator.userAgent) && !document.referrer.startsWith('android-app://')
+    && !matchMedia('(display-mode: standalone)').matches) {
+  fetch('vicinato-taino.apk', { method: 'HEAD' }).then((r) => { $('#scarica').hidden = !r.ok; }).catch(() => {});
+}
 
 (async () => {
   try {

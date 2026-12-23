@@ -28,4 +28,11 @@ CREATE TABLE IF NOT EXISTS segnalazioni (
   modificato INTEGER,
   creato INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS allegati (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  segnalazione_id INTEGER NOT NULL,
+  mime TEXT NOT NULL,
+  chiave TEXT NOT NULL UNIQUE
+);
+CREATE INDEX IF NOT EXISTS idx_allegati ON allegati(segnalazione_id);
 CREATE INDEX IF NOT EXISTS idx_segnalazioni_creato ON segnalazioni(creato);

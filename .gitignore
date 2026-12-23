@@ -1,3 +1,7 @@
 node_modules/
 .wrangler/
 .dev.vars
+android/.gradle/
+android/app/build/
+android/build/
+*.jks

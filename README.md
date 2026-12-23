@@ -12,7 +12,8 @@ con notifica sui telefoni degli iscritti. Uso privato, vedi `LICENSE` (rupi7800-
 4. Chi ha inviato una segnalazione può modificarla (senza una nuova notifica).
 5. Aprendo una segnalazione si vede la mappa, ingrandibile (OpenStreetMap; libreria Leaflet in
    `public/leaflet`, con la sua licenza). Il punto si indica toccando la mappa o con «Sono qui».
-6. Le segnalazioni più vecchie di 30 giorni vengono cancellate.
+6. Si possono allegare fino a 4 foto o video (20 MB l'uno), visibili solo agli iscritti.
+7. Le segnalazioni più vecchie di 30 giorni vengono cancellate.
 
 Le zone e il centro della mappa si cambiano nelle voci `ZONE` e `CENTRO` di `wrangler.jsonc`.
 
@@ -32,12 +33,20 @@ npm test
 ```
 npx wrangler d1 create vicinato        # copiare l'identificativo in wrangler.jsonc
 npx wrangler d1 execute vicinato --remote --file=schema.sql
+npx wrangler kv namespace create ALLEGATI   # copiare l'identificativo in wrangler.jsonc
 npm run chiavi
 npx wrangler secret put VAPID_PUBBLICA
 npx wrangler secret put VAPID_PRIVATA
 npx wrangler secret put CODICE_COORDINATORE
 npm run pubblica
 ```
+
+## Applicazione Android (APK)
+
+Dopo la pubblicazione: `sh script/apk.sh indirizzo-del-servizio` (dettagli dentro il file), poi
+`npm run pubblica` di nuovo. L'APK si scarica dal sito. Su Android va consentita l'installazione
+da origini sconosciute. Funziona con Chrome installato. Su iPhone non esiste APK: si usa
+«Aggiungi alla schermata Home».
 
 ## Limiti da conoscere
 

@@ -1,0 +1,39 @@
+// Applicazione Android che apre il servizio pubblicato (Trusted Web Activity).
+plugins { id 'com.android.application' }
+
+// Indirizzo del servizio senza "https://", passato con -Pindirizzo=...
+def indirizzo = project.findProperty('indirizzo')
+if (!indirizzo) throw new GradleException('Manca -Pindirizzo=nome.sottodominio.workers.dev')
+def portachiavi = System.getenv('PORTACHIAVI')
+
+android {
+    namespace 'it.taino.vicinato'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'it.taino.vicinato'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        manifestPlaceholders = [indirizzo: indirizzo]
+        resValue 'string', 'assetStatements',
+            "[{\\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${indirizzo}\\\"}}]"
+    }
+    signingConfigs {
+        if (portachiavi) {
+            release {
+                storeFile file(portachiavi)
+                storePassword System.getenv('PAROLA_CHIAVE')
+                keyAlias 'vicinato'
+                keyPassword System.getenv('PAROLA_CHIAVE')
+            }
+        }
+    }
+    buildTypes {
+        release { if (portachiavi) signingConfig signingConfigs.release }
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}
