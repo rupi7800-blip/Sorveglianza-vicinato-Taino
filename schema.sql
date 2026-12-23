@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS segnalazioni (
   descrizione TEXT NOT NULL,
   lat REAL,
   lon REAL,
+  maps_url TEXT NOT NULL DEFAULT '',
   modificato INTEGER,
   creato INTEGER NOT NULL
 );

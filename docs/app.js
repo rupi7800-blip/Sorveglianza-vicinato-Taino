@@ -124,6 +124,23 @@ const intestazione = (s) => `${config.tipi[s.tipo]} – ${s.zona}`;
 const dettagli = (s) => [quando(s.creato), s.autore, s.luogo, s.modificato && `modificata il ${quando(s.modificato)}`]
   .filter(Boolean).join(' · ');
 
+// Collegamento a Google Maps: quello incollato, altrimenti la via (Google conosce i civici) o il punto.
+const LINK_MAPS = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.(com|it)|(www\.)?google\.(com|it)\/maps)([/?]|$)/;
+function linkMaps(s) {
+  if (s.maps_url && LINK_MAPS.test(s.maps_url)) return s.maps_url;
+  const conCivico = /\d/.test(s.luogo);
+  const cerca = !conCivico && s.lat !== null ? `${s.lat},${s.lon}` : s.luogo && `${s.luogo}, Taino VA`;
+  return cerca ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(cerca) : '';
+}
+function collegamentoMaps(a, indirizzo) {
+  a.href = indirizzo;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.textContent = '🧭 Apri in Google Maps';
+  a.className = 'maps';
+  return a;
+}
+
 function creaMappa(id) {
   const mappa = L.map(id).setView(config.centro, 14);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -217,6 +234,9 @@ function apri(id) {
   $('#d-senza-punto').hidden = haPunto;
   $('#d-senza-punto').textContent = 'Punto preciso non indicato: la mappa mostra Taino.';
   mostraAllegati(s);
+  const maps = linkMaps(s);
+  $('#d-maps').hidden = !maps;
+  if (maps) collegamentoMaps($('#d-maps'), maps);
   $('#modifica').hidden = !s.mia;
   $('#modifica').onclick = () => { $('#dettaglio').close(); avviaModifica(s); };
   ingrandisci(false);
@@ -250,7 +270,7 @@ function avviaModifica(s) {
   $('#esito-ricerca').textContent = '';
   $('#file').value = '';
   const modulo = $('#segnalazione');
-  for (const nome of ['tipo', 'zona', 'luogo', 'descrizione']) modulo.elements[nome].value = s[nome];
+  for (const nome of ['tipo', 'zona', 'luogo', 'descrizione', 'maps_url']) modulo.elements[nome].value = s[nome] || '';
   scegliPunto(s.lat, s.lon);
   if ($('#scelta-punto').open) apriMappaScelta();
   $('#titolo-modulo').textContent = 'Modifica segnalazione';
@@ -288,6 +308,8 @@ async function mostraSegnalazioni() {
       crea('span', 'Apri con mappa', 'collegamento'),
     );
     li.append(corpo);
+    const maps = linkMaps(s);
+    if (maps) li.append(collegamentoMaps(crea('a'), maps));
     if (s.mia) li.append(pulsante('Modifica', async () => avviaModifica(s)));
     if (io.coordinatore) {
       li.append(pulsante('Cancella', async () => {

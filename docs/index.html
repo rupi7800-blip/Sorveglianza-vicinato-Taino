@@ -44,6 +44,8 @@
         <label>Via e numero civico (facoltativo) <input name="luogo" maxlength="100" placeholder="Via Europa 1"></label>
         <button type="button" id="cerca-via" class="secondario">📍 Trova sulla mappa</button>
         <p id="esito-ricerca" class="nota" role="status"></p>
+        <label>Collegamento Google Maps (facoltativo) <input name="maps_url" type="url" maxlength="500" placeholder="Incolla il collegamento condiviso da Google Maps"></label>
+        <p class="nota">Se lo lasci vuoto viene usato l'indirizzo scritto sopra.</p>
         <label>Descrizione <textarea name="descrizione" required maxlength="1000" rows="4"
           placeholder="Cosa hai visto, quando, quante persone, abbigliamento, veicolo…"></textarea></label>
         <p class="nota">Scrivi solo quello che hai visto. Non indicare nomi di persone.</p>
@@ -97,6 +99,7 @@
     <p id="d-testo"></p>
     <p id="d-senza-punto" class="nota" hidden>Punto preciso non indicato: la mappa mostra Taino.</p>
     <div id="d-allegati"></div>
+    <a id="d-maps" hidden></a>
     <div id="riquadro-mappa">
       <div id="mappa-dettaglio" class="mappa"></div>
       <button type="button" id="ingrandisci" class="secondario">Ingrandisci mappa</button>

@@ -214,3 +214,15 @@ test('toglie la posizione dai video senza cambiarne la lunghezza', () => {
   assert.equal(video.length, lunghezza);
   assert.ok(!dopo.includes('+45.7600') && !dopo.includes('udta') && dopo.includes('immagini'));
 });
+
+test('accetta solo collegamenti di Google Maps', async () => {
+  const { env, chiama, registra } = await ambiente();
+  env.APPROVAZIONE = 'no';
+  const g = await registra('Uno');
+  for (const maps_url of ['javascript:alert(1)', 'https://cattivo.example/maps', 'https://www.google.com.cattivo.example/maps', 'https://www.google.com/url?q=x']) {
+    assert.equal((await chiama('POST', 'segnalazioni', g, { ...furto, maps_url })).stato, 400);
+  }
+  const maps_url = 'https://maps.app.goo.gl/abc123';
+  assert.equal((await chiama('POST', 'segnalazioni', g, { ...furto, maps_url })).stato, 201);
+  assert.equal((await chiama('GET', 'segnalazioni', g)).dati[0].maps_url, maps_url);
+});

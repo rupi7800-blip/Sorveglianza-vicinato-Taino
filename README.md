@@ -16,6 +16,9 @@ con notifica sui telefoni degli iscritti. Uso privato, vedi `LICENSE` (rupi7800-
 6. Si possono allegare fino a 4 foto o video (20 MB l'uno), visibili solo agli iscritti.
 7. Le segnalazioni più vecchie di 30 giorni vengono cancellate.
 
+Ogni segnalazione con via o punto ha il collegamento «Apri in Google Maps»; si può anche incollare
+un collegamento di Google Maps (sono accettati solo quelli).
+
 Le zone e il centro della mappa si cambiano nelle voci `ZONE` e `CENTRO` di `wrangler.jsonc`.
 
 ## Prova sul computer

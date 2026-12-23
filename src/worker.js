@@ -34,6 +34,9 @@ function campo(corpo, nome, max, obbligatorio = true) {
 
 const zone = (env) => env.ZONE.split(',').map((z) => z.trim()).filter(Boolean);
 
+// Si accettano solo collegamenti di Google Maps: finiscono sul telefono di tutti gli iscritti.
+const LINK_MAPS = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.(com|it)|(www\.)?google\.(com|it)\/maps)([/?]|$)/;
+
 // Controlli comuni a nuova segnalazione e modifica.
 function segnalazioneValida(corpo, env) {
   const tipo = campo(corpo, 'tipo', 30);
@@ -50,7 +53,9 @@ function segnalazioneValida(corpo, env) {
   if ((lat !== null || lon !== null) && !(valida(lat, 90) && valida(lon, 180))) {
     throw new Errore(400, 'Posizione non valida');
   }
-  return { tipo, zona, luogo, descrizione, lat, lon };
+  const maps_url = campo(corpo, 'maps_url', 500, false);
+  if (maps_url && !LINK_MAPS.test(maps_url)) throw new Errore(400, 'Incolla un collegamento di Google Maps (inizia con https://)');
+  return { tipo, zona, luogo, descrizione, lat, lon, maps_url };
 }
 
 // Il tipo si riconosce dal contenuto, non da quello dichiarato.
@@ -224,7 +229,7 @@ async function api(request, env, ctx) {
     soloApprovati(u);
     await cancellaScadute(env, limite);
     const { results } = await env.DB.prepare(
-      `SELECT s.id, s.tipo, s.zona, s.luogo, s.descrizione, s.creato, s.modificato, s.lat, s.lon,
+      `SELECT s.id, s.tipo, s.zona, s.luogo, s.descrizione, s.creato, s.modificato, s.lat, s.lon, s.maps_url,
               s.utente_id = ?1 AS mia,
               u.nome || ' ' || substr(u.cognome, 1, 1) || '.' AS autore
        FROM segnalazioni s JOIN utenti u ON u.id = s.utente_id
@@ -239,15 +244,15 @@ async function api(request, env, ctx) {
 
   if (rotta === 'POST /api/segnalazioni') {
     soloApprovati(u);
-    const { tipo, zona, luogo, descrizione, lat, lon } = segnalazioneValida(corpo, env);
+    const { tipo, zona, luogo, descrizione, lat, lon, maps_url } = segnalazioneValida(corpo, env);
     const adesso = Date.now();
     // Limite e inserimento in un'unica istruzione: richieste contemporanee non lo superano.
     const { meta } = await env.DB.prepare(
-      `INSERT INTO segnalazioni (utente_id, tipo, zona, luogo, descrizione, creato, lat, lon)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+      `INSERT INTO segnalazioni (utente_id, tipo, zona, luogo, descrizione, creato, lat, lon, maps_url)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
        WHERE NOT EXISTS (SELECT 1 FROM segnalazioni WHERE utente_id = ?1 AND creato > ?6 - 60000)
          AND (SELECT COUNT(*) FROM segnalazioni WHERE utente_id = ?1 AND creato > ?6 - 86400000) < 10`)
-      .bind(u.id, tipo, zona, luogo, descrizione, adesso, lat, lon).run();
+      .bind(u.id, tipo, zona, luogo, descrizione, adesso, lat, lon, maps_url).run();
     if (!meta.changes) throw new Errore(429, 'Hai già inviato una segnalazione: attendi prima di inviarne altre');
     ctx.waitUntil(avvisaTutti(env, { id: meta.last_row_id, tipo, zona, luogo, descrizione }, u.id));
     return risposta({ id: meta.last_row_id }, 201);
@@ -256,12 +261,12 @@ async function api(request, env, ctx) {
   const modifica = rotta.match(/^PUT \/api\/segnalazioni\/(\d+)$/);
   if (modifica) {
     soloApprovati(u);
-    const { tipo, zona, luogo, descrizione, lat, lon } = segnalazioneValida(corpo, env);
+    const { tipo, zona, luogo, descrizione, lat, lon, maps_url } = segnalazioneValida(corpo, env);
     // Solo chi l'ha inviata può cambiarla. La modifica non manda una nuova notifica.
     const { meta } = await env.DB.prepare(
-      `UPDATE segnalazioni SET tipo = ?, zona = ?, luogo = ?, descrizione = ?, lat = ?, lon = ?, modificato = ?
+      `UPDATE segnalazioni SET tipo = ?, zona = ?, luogo = ?, descrizione = ?, lat = ?, lon = ?, maps_url = ?, modificato = ?
        WHERE id = ? AND utente_id = ? AND creato >= ?`)
-      .bind(tipo, zona, luogo, descrizione, lat, lon, Date.now(), Number(modifica[1]), u.id, limite).run();
+      .bind(tipo, zona, luogo, descrizione, lat, lon, maps_url, Date.now(), Number(modifica[1]), u.id, limite).run();
     if (!meta.changes) throw new Errore(403, 'Puoi modificare solo le tue segnalazioni');
     return risposta({ ok: true });
   }

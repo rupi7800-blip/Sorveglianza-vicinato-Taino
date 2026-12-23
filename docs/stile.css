@@ -41,3 +41,4 @@ dialog button { margin-top: .5rem; }
 #scarica { display: block; text-align: center; padding: .8rem; border-radius: 8px; background: #3d4a5c; color: #fff; font-weight: 700; text-decoration: none; }
 #d-allegati img, #d-allegati video { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: 8px; background: #000; margin-top: .5rem; }
 #d-allegati { margin-bottom: .8rem; }
+a.maps { display: block; text-align: center; padding: .7rem; margin: .5rem 0; border: 2px solid #3d4a5c; border-radius: 8px; color: #3d4a5c; font-weight: 700; text-decoration: none; }
