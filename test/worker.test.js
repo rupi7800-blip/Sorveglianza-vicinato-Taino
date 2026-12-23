@@ -17,7 +17,10 @@ function d1() {
         bind: (...x) => { v = x; return q; },
         first: async () => db.prepare(sql).get(...v) ?? null,
         all: async () => ({ results: db.prepare(sql).all(...v) }),
-        run: async () => ({ meta: { last_row_id: Number(db.prepare(sql).run(...v).lastInsertRowid) } }),
+        run: async () => {
+          const r = db.prepare(sql).run(...v);
+          return { meta: { last_row_id: Number(r.lastInsertRowid), changes: Number(r.changes) } };
+        },
       };
       return q;
     },
@@ -110,4 +113,22 @@ test('rifiuta dati non validi', async () => {
   for (const endpoint of ['https://cattivo.example/x', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.cattivo.example/x']) {
     assert.equal((await chiama('POST', 'notifiche', g, telefono(endpoint).iscrizione)).stato, 400);
   }
+});
+
+test('tentativi limitati, blocco definitivo e cancellazione dei dati', async () => {
+  const { env, chiama, registra } = await ambiente();
+  const capo = await registra('Capo');
+  await chiama('POST', 'coordinatore', capo, { codice: env.CODICE_COORDINATORE });
+  const altro = await registra('Altro');
+  for (let i = 0; i < 5; i++) assert.equal((await chiama('POST', 'coordinatore', altro, { codice: 'sbagliato' })).stato, 403);
+  assert.equal((await chiama('POST', 'coordinatore', altro, { codice: env.CODICE_COORDINATORE })).stato, 429);
+
+  const terzo = await registra('Terzo');
+  const trova = async (nome) => (await chiama('GET', 'utenti', capo)).dati.find((u) => u.nome === nome);
+  const { id } = await trova('Terzo');
+  await chiama('POST', `utenti/${id}`, capo, { stato: 'bloccato' });
+  assert.equal((await chiama('POST', 'coordinatore', terzo, { codice: env.CODICE_COORDINATORE })).stato, 403);
+  assert.equal((await chiama('DELETE', `utenti/${id}`, capo)).stato, 200);
+  assert.equal(await trova('Terzo'), undefined);
+  assert.equal((await chiama('GET', 'io', terzo)).stato, 401);
 });

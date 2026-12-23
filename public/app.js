@@ -77,6 +77,12 @@ async function mostraIscritti() {
     if (!u.coordinatore) {
       if (u.stato !== 'approvato') li.append(pulsante('Approva', imposta('approvato')));
       if (u.stato !== 'bloccato') li.append(pulsante('Blocca', imposta('bloccato')));
+      li.append(pulsante('Elimina dati', async () => {
+        if (!confirm('Cancellare l\'iscritto e le sue segnalazioni?')) return;
+        await chiama('utenti/' + u.id, 'DELETE');
+        await mostraIscritti();
+        await mostraSegnalazioni();
+      }));
     }
     return li;
   }));

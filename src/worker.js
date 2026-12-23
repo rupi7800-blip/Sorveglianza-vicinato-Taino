@@ -47,7 +47,7 @@ function soloCoordinatore(u) {
   if (!u.coordinatore) throw new Errore(403, 'Riservato al coordinatore');
 }
 
-function iscrizioneValida(corpo) {
+async function iscrizioneValida(corpo) {
   const endpoint = campo(corpo, 'endpoint', 1000);
   const p256dh = campo(corpo?.keys, 'p256dh', 200);
   const auth = campo(corpo?.keys, 'auth', 100);
@@ -55,6 +55,8 @@ function iscrizioneValida(corpo) {
   try {
     url = new URL(endpoint);
     if (daB64(p256dh).length !== 65 || daB64(auth).length !== 16) throw new Error();
+    // Fallisce se il punto non sta sulla curva.
+    await crypto.subtle.importKey('raw', daB64(p256dh), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
   } catch { throw new Errore(400, 'Iscrizione alle notifiche non valida'); }
   if (url.protocol !== 'https:' || !SERVIZI_PUSH.some((r) => r.test(url.hostname))) {
     throw new Errore(400, 'Servizio di notifica non riconosciuto');
@@ -69,7 +71,7 @@ async function avvisaTutti(env, segnalazione, autore) {
   const { id, tipo, zona, luogo, descrizione } = segnalazione;
   const messaggio = {
     titolo: `🚨 ${TIPI[tipo].toUpperCase()} – ${zona}`,
-    testo: `${luogo ? luogo + ': ' : ''}${descrizione}`.slice(0, 180),
+    testo: Array.from(`${luogo ? luogo + ': ' : ''}${descrizione}`).slice(0, 180).join(''),
     id,
   };
   await Promise.allSettled(results.map(async (i) => {
@@ -112,6 +114,13 @@ async function api(request, env, ctx) {
 
   if (rotta === 'POST /api/coordinatore') {
     const codice = campo(corpo, 'codice', 200);
+    if (u.stato === 'bloccato') throw new Errore(403, 'Accesso sospeso');
+    // Al massimo 5 tentativi l'ora per iscritto.
+    const { meta } = await env.DB.prepare(
+      `UPDATE utenti SET tentativi = CASE WHEN ultimo_tentativo < ?1 THEN 1 ELSE tentativi + 1 END,
+         ultimo_tentativo = ?2 WHERE id = ?3 AND (ultimo_tentativo < ?1 OR tentativi < 5)`)
+      .bind(Date.now() - 3600000, Date.now(), u.id).run();
+    if (!meta.changes) throw new Errore(429, 'Troppi tentativi: riprova tra un\'ora');
     const atteso = env.CODICE_COORDINATORE || '';
     if (atteso.length < 12 || (await impronta(codice)) !== (await impronta(atteso))) {
       throw new Errore(403, 'Codice errato');
@@ -122,7 +131,7 @@ async function api(request, env, ctx) {
 
   if (rotta === 'POST /api/notifiche') {
     soloApprovati(u);
-    const i = iscrizioneValida(corpo);
+    const i = await iscrizioneValida(corpo);
     await env.DB.prepare(
       `INSERT INTO iscrizioni (endpoint, utente_id, p256dh, auth) VALUES (?,?,?,?)
        ON CONFLICT(endpoint) DO UPDATE SET utente_id = excluded.utente_id, p256dh = excluded.p256dh, auth = excluded.auth`)
@@ -152,14 +161,14 @@ async function api(request, env, ctx) {
     if (!Object.hasOwn(TIPI, tipo)) throw new Errore(400, 'Tipo di segnalazione non valido');
     if (!zone(env).includes(zona)) throw new Errore(400, 'Zona non valida');
     const adesso = Date.now();
-    const { minuto, giorno } = await env.DB.prepare(
-      `SELECT COUNT(CASE WHEN creato > ? THEN 1 END) AS minuto, COUNT(*) AS giorno
-       FROM segnalazioni WHERE utente_id = ? AND creato > ?`)
-      .bind(adesso - 60000, u.id, adesso - 86400000).first();
-    if (minuto >= 1 || giorno >= 10) throw new Errore(429, 'Hai già inviato una segnalazione: attendi prima di inviarne altre');
+    // Limite e inserimento in un'unica istruzione: richieste contemporanee non lo superano.
     const { meta } = await env.DB.prepare(
-      'INSERT INTO segnalazioni (utente_id, tipo, zona, luogo, descrizione, creato) VALUES (?,?,?,?,?,?)')
+      `INSERT INTO segnalazioni (utente_id, tipo, zona, luogo, descrizione, creato)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6
+       WHERE NOT EXISTS (SELECT 1 FROM segnalazioni WHERE utente_id = ?1 AND creato > ?6 - 60000)
+         AND (SELECT COUNT(*) FROM segnalazioni WHERE utente_id = ?1 AND creato > ?6 - 86400000) < 10`)
       .bind(u.id, tipo, zona, luogo, descrizione, adesso).run();
+    if (!meta.changes) throw new Errore(429, 'Hai già inviato una segnalazione: attendi prima di inviarne altre');
     ctx.waitUntil(avvisaTutti(env, { id: meta.last_row_id, tipo, zona, luogo, descrizione }, u.id));
     return risposta({ id: meta.last_row_id }, 201);
   }
@@ -187,6 +196,19 @@ async function api(request, env, ctx) {
     // Un coordinatore non può bloccarne un altro (né se stesso).
     await env.DB.prepare('UPDATE utenti SET stato = ? WHERE id = ? AND coordinatore = 0')
       .bind(stato, Number(cambia[1])).run();
+    return risposta({ ok: true });
+  }
+
+  const elimina = rotta.match(/^DELETE \/api\/utenti\/(\d+)$/);
+  if (elimina) {
+    soloCoordinatore(u);
+    // Cancella tutti i dati dell'iscritto (mai quelli di un coordinatore).
+    const scelti = '(SELECT id FROM utenti WHERE id = ?1 AND coordinatore = 0)';
+    for (const sql of [
+      `DELETE FROM iscrizioni WHERE utente_id IN ${scelti}`,
+      `DELETE FROM segnalazioni WHERE utente_id IN ${scelti}`,
+      'DELETE FROM utenti WHERE id = ?1 AND coordinatore = 0',
+    ]) await env.DB.prepare(sql).bind(Number(elimina[1])).run();
     return risposta({ ok: true });
   }
 

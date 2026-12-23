@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS utenti (
   gettone TEXT NOT NULL UNIQUE,
   stato TEXT NOT NULL DEFAULT 'attesa' CHECK (stato IN ('attesa','approvato','bloccato')),
   coordinatore INTEGER NOT NULL DEFAULT 0,
+  tentativi INTEGER NOT NULL DEFAULT 0,
+  ultimo_tentativo INTEGER NOT NULL DEFAULT 0,
   creato INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS iscrizioni (
