@@ -1,7 +1,10 @@
 const $ = (s) => document.querySelector(s);
 let config, io;
 let segnalazioni = [];
+let aperture = 0;
 let inModifica = null;
+// Da dove viene il punto: 'mano' (toccato o posizione del telefono), 'no' (tolto), '' (cercato o salvato).
+let originePunto = '';
 let mappaScelta, segnaposto, mappaDettaglio, segnapostoDettaglio;
 
 function avvisa(testo) {
@@ -141,10 +144,44 @@ function scegliPunto(lat, lon) {
   segnaposto = presente && mappaScelta ? punto([lat, lon]).addTo(mappaScelta) : null;
 }
 
+// Trasforma l'indirizzo scritto in un punto sulla mappa (OpenStreetMap), solo dentro Taino e dintorni.
+const cercati = new Map();
+async function cercaIndirizzo(testo) {
+  if (cercati.has(testo)) return cercati.get(testo);
+  const [lat, lon] = config.centro;
+  const domanda = new URLSearchParams({
+    format: 'jsonv2', limit: '1', addressdetails: '1', countrycodes: 'it',
+    viewbox: `${lon - 0.04},${lat + 0.03},${lon + 0.04},${lat - 0.03}`, bounded: '1', q: testo,
+  });
+  const r = await fetch('https://nominatim.openstreetmap.org/search?' + domanda, { signal: AbortSignal.timeout(6000) });
+  if (!r.ok) throw new Error('Ricerca indirizzo non disponibile.');
+  const [t] = await r.json();
+  const trovato = t ? { lat: Number(t.lat), lon: Number(t.lon), civico: !!t.address?.house_number } : null;
+  cercati.set(testo, trovato);
+  return trovato;
+}
+const esitoRicerca = (t) => (!t ? 'Indirizzo non trovato: tocca la mappa nel punto giusto.'
+  : t.civico ? 'Indirizzo trovato sulla mappa.'
+    : 'Trovata la via, non il numero civico: tocca la mappa per correggere il punto.');
+
+async function trovaIndirizzo() {
+  const testo = $('#segnalazione').elements.luogo.value.trim();
+  if (!testo) throw new Error('Scrivi prima la via.');
+  const t = await cercaIndirizzo(testo);
+  $('#scelta-punto').open = true;
+  apriMappaScelta();
+  if (t) {
+    originePunto = '';
+    scegliPunto(t.lat, t.lon);
+    mappaScelta.setView([t.lat, t.lon], 18, { animate: false });
+  }
+  $('#esito-ricerca').textContent = esitoRicerca(t);
+}
+
 function apriMappaScelta() {
   if (!mappaScelta) {
     mappaScelta = creaMappa('mappa-scelta');
-    mappaScelta.on('click', (e) => scegliPunto(e.latlng.lat, e.latlng.wrap().lng));
+    mappaScelta.on('click', (e) => { originePunto = 'mano'; scegliPunto(e.latlng.lat, e.latlng.wrap().lng); });
   }
   mappaScelta.invalidateSize();
   const { lat, lon } = $('#segnalazione').elements;
@@ -164,6 +201,7 @@ function apri(id) {
   $('#d-dati').textContent = dettagli(s);
   $('#d-testo').textContent = s.descrizione;
   $('#d-senza-punto').hidden = haPunto;
+  $('#d-senza-punto').textContent = 'Punto preciso non indicato: la mappa mostra Taino.';
   mostraAllegati(s);
   $('#modifica').hidden = !s.mia;
   $('#modifica').onclick = () => { $('#dettaglio').close(); avviaModifica(s); };
@@ -174,6 +212,16 @@ function apri(id) {
   mappaDettaglio.setView(haPunto ? [s.lat, s.lon] : config.centro, haPunto ? 17 : 14, { animate: false });
   segnapostoDettaglio?.remove();
   segnapostoDettaglio = haPunto ? punto([s.lat, s.lon]).addTo(mappaDettaglio) : null;
+  // Segnalazione senza punto ma con la via: si cerca al momento.
+  const richiesta = ++aperture;
+  if (!haPunto && s.luogo) {
+    cercaIndirizzo(s.luogo).then((t) => {
+      if (!t || richiesta !== aperture || !$('#dettaglio').open) return;
+      mappaDettaglio.setView([t.lat, t.lon], 17, { animate: false });
+      segnapostoDettaglio = punto([t.lat, t.lon]).addTo(mappaDettaglio);
+      $('#d-senza-punto').textContent = t.civico ? 'Punto ricavato dall\'indirizzo.' : 'Punto approssimativo, ricavato dalla via.';
+    }).catch(() => {});
+  }
 }
 
 function ingrandisci(grande) {
@@ -184,6 +232,8 @@ function ingrandisci(grande) {
 
 function avviaModifica(s) {
   inModifica = s.id;
+  originePunto = '';
+  $('#esito-ricerca').textContent = '';
   $('#file').value = '';
   const modulo = $('#segnalazione');
   for (const nome of ['tipo', 'zona', 'luogo', 'descrizione']) modulo.elements[nome].value = s[nome];
@@ -197,6 +247,8 @@ function avviaModifica(s) {
 
 function chiudiModulo() {
   inModifica = null;
+  originePunto = '';
+  $('#esito-ricerca').textContent = '';
   $('#segnalazione').reset();
   scegliPunto(null, null);
   $('#scelta-punto').open = false;
@@ -317,11 +369,20 @@ alInvio('#registrazione', async (dati) => {
   localStorage.setItem('gettone', gettone);
   await disegna();
 });
-alInvio('#segnalazione', async (dati) => {
+alInvio('#segnalazione', async (dati, modulo) => {
   const id = inModifica;
   const files = [...$('#file').files];
   if (files.length > 4) throw new Error('Al massimo 4 tra foto e video.');
-  if (!id && !confirm('Inviare la segnalazione a tutti gli iscritti?')) return;
+  // Via scritta ma nessun punto: si cerca ora. Se non si trova, si invia lo stesso.
+  let nota = '';
+  const luogo = modulo.elements.luogo.value.trim();
+  if (luogo && !dati.lat && originePunto !== 'no') {
+    const t = await cercaIndirizzo(luogo).catch(() => null);
+    if (t) Object.assign(dati, { lat: String(t.lat), lon: String(t.lon) });
+    nota = !t ? '\n\nIndirizzo non trovato sulla mappa.'
+      : t.civico ? '\n\nSulla mappa: indirizzo trovato.' : '\n\nSulla mappa: trovata la via, non il numero civico.';
+  }
+  if (!id && !confirm('Inviare la segnalazione a tutti gli iscritti?' + nota)) return;
   const esito = await chiama(id ? 'segnalazioni/' + id : 'segnalazioni', id ? 'PUT' : 'POST', dati);
   if (files.length) avvisa('Carico foto e video…');
   const errori = await caricaFile(id || esito.id, files);
@@ -332,12 +393,21 @@ alInvio('#segnalazione', async (dati) => {
 });
 $('#annulla').onclick = chiudiModulo;
 $('#scelta-punto').addEventListener('toggle', () => { if ($('#scelta-punto').open) apriMappaScelta(); });
-$('#togli-punto').onclick = () => scegliPunto(null, null);
+$('#togli-punto').onclick = () => { originePunto = 'no'; $('#esito-ricerca').textContent = ''; scegliPunto(null, null); };
+$('#cerca-via').onclick = (e) => esegui(e.target, trovaIndirizzo);
+// Se cambia la via, un punto non messo a mano non vale più.
+$('#segnalazione').elements.luogo.addEventListener('input', () => {
+  if (originePunto === 'mano') return;
+  originePunto = '';
+  $('#esito-ricerca').textContent = '';
+  scegliPunto(null, null);
+});
 $('#mia-posizione').onclick = (e) => esegui(e.target, async () => {
   const { coords } = await new Promise((si, no) => {
     if (!navigator.geolocation) return no(new Error('Posizione non disponibile.'));
     navigator.geolocation.getCurrentPosition(si, () => no(new Error('Posizione non disponibile: controlla il permesso.')), { enableHighAccuracy: true, timeout: 10000 });
   });
+  originePunto = 'mano';
   scegliPunto(coords.latitude, coords.longitude);
   mappaScelta.setView([coords.latitude, coords.longitude], 17);
 });

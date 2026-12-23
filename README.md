@@ -11,7 +11,8 @@ con notifica sui telefoni degli iscritti. Uso privato, vedi `LICENSE` (rupi7800-
 3. Si sceglie tipo e zona, si scrive la descrizione: gli altri iscritti ricevono la notifica.
 4. Chi ha inviato una segnalazione può modificarla (senza una nuova notifica).
 5. Aprendo una segnalazione si vede la mappa, ingrandibile (OpenStreetMap; libreria Leaflet in
-   `public/leaflet`, con la sua licenza). Il punto si indica toccando la mappa o con «Sono qui».
+   `public/leaflet`, con la sua licenza). Il punto si ricava dalla via scritta
+   (ricerca OpenStreetMap, che riceve il testo della via) oppure si indica toccando la mappa o con «Sono qui».
 6. Si possono allegare fino a 4 foto o video (20 MB l'uno), visibili solo agli iscritti.
 7. Le segnalazioni più vecchie di 30 giorni vengono cancellate.
 

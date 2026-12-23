@@ -28,6 +28,7 @@ footer { text-align: center; font-size: .8rem; color: #66605c; padding: 1rem; }
 #scelta-punto summary { font-weight: 600; cursor: pointer; }
 .riga { display: flex; gap: .5rem; margin-top: .5rem; }
 #annulla { margin-top: .5rem; }
+#cerca-via { margin-bottom: .3rem; }
 .apri { cursor: pointer; }
 .apri .collegamento { color: #3d4a5c; font-weight: 700; text-decoration: underline; }
 dialog { width: min(34rem, 94vw); max-height: 92vh; border: 0; border-radius: 12px; padding: 1rem; color: inherit; }

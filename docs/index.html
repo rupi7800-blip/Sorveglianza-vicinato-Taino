@@ -41,7 +41,9 @@
         <h2 id="titolo-modulo">Nuova segnalazione</h2>
         <label>Tipo <select name="tipo" required></select></label>
         <label>Zona <select name="zona" required></select></label>
-        <label>Via o punto preciso (facoltativo) <input name="luogo" maxlength="100"></label>
+        <label>Via e numero civico (facoltativo) <input name="luogo" maxlength="100" placeholder="Via Roma 5"></label>
+        <button type="button" id="cerca-via" class="secondario">📍 Trova sulla mappa</button>
+        <p id="esito-ricerca" class="nota" role="status"></p>
         <label>Descrizione <textarea name="descrizione" required maxlength="1000" rows="4"
           placeholder="Cosa hai visto, quando, quante persone, abbigliamento, veicolo…"></textarea></label>
         <p class="nota">Scrivi solo quello che hai visto. Non indicare nomi di persone.</p>
