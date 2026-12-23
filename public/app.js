@@ -144,18 +144,32 @@ function scegliPunto(lat, lon) {
   segnaposto = presente && mappaScelta ? punto([lat, lon]).addTo(mappaScelta) : null;
 }
 
-// Trasforma l'indirizzo scritto in un punto sulla mappa (OpenStreetMap), solo dentro Taino e dintorni.
+// Trasforma l'indirizzo scritto in un punto sulla mappa (OpenStreetMap), solo nel comune di Taino.
 const cercati = new Map();
+async function chiediMappa(parametri) {
+  const domanda = new URLSearchParams({ format: 'jsonv2', limit: '5', addressdetails: '1', countrycodes: 'it', ...parametri });
+  const controllo = new AbortController();
+  const attesa = setTimeout(() => controllo.abort(), 6000);
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?' + domanda, { signal: controllo.signal });
+    if (!r.ok) throw new Error();
+    // Si scartano le vie con lo stesso nome nei comuni vicini.
+    return (await r.json()).find((t) => /, Taino,/.test(t.display_name));
+  } catch {
+    throw new Error('Ricerca indirizzo non disponibile: tocca la mappa nel punto giusto.');
+  } finally {
+    clearTimeout(attesa);
+  }
+}
 async function cercaIndirizzo(testo) {
   if (cercati.has(testo)) return cercati.get(testo);
-  const [lat, lon] = config.centro;
-  const domanda = new URLSearchParams({
-    format: 'jsonv2', limit: '1', addressdetails: '1', countrycodes: 'it',
-    viewbox: `${lon - 0.04},${lat + 0.03},${lon + 0.04},${lat - 0.03}`, bounded: '1', q: testo,
-  });
-  const r = await fetch('https://nominatim.openstreetmap.org/search?' + domanda, { signal: AbortSignal.timeout(6000) });
-  if (!r.ok) throw new Error('Ricerca indirizzo non disponibile.');
-  const [t] = await r.json();
+  const via = testo.replace(/[,;]+/g, ' ').replace(/\s+/g, ' ').trim();
+  let t = await chiediMappa({ street: via, city: 'Taino' });
+  if (!t) {
+    // Luoghi come «Municipio»; il servizio chiede al massimo una domanda al secondo.
+    await new Promise((si) => setTimeout(si, 1100));
+    t = await chiediMappa({ q: `${via}, Taino` });
+  }
   const trovato = t ? { lat: Number(t.lat), lon: Number(t.lon), civico: !!t.address?.house_number } : null;
   cercati.set(testo, trovato);
   return trovato;
