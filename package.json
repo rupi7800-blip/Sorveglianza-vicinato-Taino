@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "http_ece": "^1.2.0",
+    "leaflet": "^1.9.4",
     "wrangler": "^4.0.0"
   }
 }

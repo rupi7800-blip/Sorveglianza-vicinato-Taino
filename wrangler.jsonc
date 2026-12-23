@@ -10,6 +10,8 @@
   "vars": {
     // Zone separate da virgola: si possono cambiare liberamente.
     "ZONE": "Taino centro,Cheglio,Altra zona",
+    // Punto su cui si apre la mappa (latitudine,longitudine).
+    "CENTRO": "45.763,8.617",
     // "si" = il coordinatore approva ogni nuovo iscritto; "no" = accesso immediato.
     "APPROVAZIONE": "si",
     "CONTATTO_PUSH": "https://github.com/rupi7800-blip"

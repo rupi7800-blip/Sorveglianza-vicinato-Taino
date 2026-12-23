@@ -23,3 +23,17 @@ li button { width: auto; padding: .35rem .8rem; margin: .3rem .3rem 0 0; font-si
 #avviso { margin: 0; background: #fff3cd; border-radius: 8px; padding: .7rem; }
 .nota { font-size: .85rem; color: #66605c; margin-top: 0; }
 footer { text-align: center; font-size: .8rem; color: #66605c; padding: 1rem; }
+.mappa { height: 16rem; border-radius: 8px; background: #e4e0da; z-index: 0; }
+#scelta-punto { padding: 0; margin-bottom: .7rem; }
+#scelta-punto summary { font-weight: 600; cursor: pointer; }
+.riga { display: flex; gap: .5rem; margin-top: .5rem; }
+#annulla { margin-top: .5rem; }
+.apri { cursor: pointer; }
+.apri .collegamento { color: #3d4a5c; font-weight: 700; text-decoration: underline; }
+dialog { width: min(34rem, 94vw); max-height: 92vh; border: 0; border-radius: 12px; padding: 1rem; color: inherit; }
+dialog::backdrop { background: rgb(0 0 0 / .6); }
+dialog p { overflow-wrap: anywhere; }
+#d-testo { white-space: pre-wrap; }
+dialog button { margin-top: .5rem; }
+#riquadro-mappa.grande { position: fixed; inset: 0; z-index: 10; background: #fff; display: flex; flex-direction: column; padding: .5rem; }
+#riquadro-mappa.grande .mappa { flex: 1; height: auto; }

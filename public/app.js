@@ -1,5 +1,8 @@
 const $ = (s) => document.querySelector(s);
 let config, io;
+let segnalazioni = [];
+let inModifica = null;
+let mappaScelta, segnaposto, mappaDettaglio, segnapostoDettaglio;
 
 function avvisa(testo) {
   const a = $('#avviso');
@@ -47,25 +50,129 @@ function alInvio(selettore, azione) {
   });
 }
 
+const quando = (t) => new Date(t).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
+const intestazione = (s) => `${config.tipi[s.tipo]} – ${s.zona}`;
+const dettagli = (s) => [quando(s.creato), s.autore, s.luogo, s.modificato && `modificata il ${quando(s.modificato)}`]
+  .filter(Boolean).join(' · ');
+
+function creaMappa(id) {
+  const mappa = L.map(id).setView(config.centro, 14);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(mappa);
+  return mappa;
+}
+// Segnaposto disegnato, senza immagini esterne.
+const punto = (posizione) => L.circleMarker(posizione, { radius: 11, color: '#fff', weight: 3, fillColor: '#b3261e', fillOpacity: 1 });
+
+function scegliPunto(lat, lon) {
+  const modulo = $('#segnalazione');
+  const presente = lat !== null && lat !== undefined;
+  modulo.elements.lat.value = presente ? lat : '';
+  modulo.elements.lon.value = presente ? lon : '';
+  segnaposto?.remove();
+  segnaposto = presente && mappaScelta ? punto([lat, lon]).addTo(mappaScelta) : null;
+}
+
+function apriMappaScelta() {
+  if (!mappaScelta) {
+    mappaScelta = creaMappa('mappa-scelta');
+    mappaScelta.on('click', (e) => scegliPunto(e.latlng.lat, e.latlng.wrap().lng));
+  }
+  mappaScelta.invalidateSize();
+  const { lat, lon } = $('#segnalazione').elements;
+  if (lat.value) {
+    scegliPunto(Number(lat.value), Number(lon.value));
+    mappaScelta.setView([lat.value, lon.value], 16);
+  } else {
+    mappaScelta.setView(config.centro, 14);
+  }
+}
+
+function apri(id) {
+  const s = segnalazioni.find((v) => v.id === id);
+  if (!s) return avvisa('Segnalazione non più disponibile.');
+  const haPunto = s.lat !== null;
+  $('#d-titolo').textContent = intestazione(s);
+  $('#d-dati').textContent = dettagli(s);
+  $('#d-testo').textContent = s.descrizione;
+  $('#d-senza-punto').hidden = haPunto;
+  $('#modifica').hidden = !s.mia;
+  $('#modifica').onclick = () => { $('#dettaglio').close(); avviaModifica(s); };
+  ingrandisci(false);
+  if (!$('#dettaglio').open) $('#dettaglio').showModal();
+  mappaDettaglio ||= creaMappa('mappa-dettaglio');
+  mappaDettaglio.invalidateSize();
+  mappaDettaglio.setView(haPunto ? [s.lat, s.lon] : config.centro, haPunto ? 17 : 14, { animate: false });
+  segnapostoDettaglio?.remove();
+  segnapostoDettaglio = haPunto ? punto([s.lat, s.lon]).addTo(mappaDettaglio) : null;
+}
+
+function ingrandisci(grande) {
+  $('#riquadro-mappa').classList.toggle('grande', grande);
+  $('#ingrandisci').textContent = grande ? 'Riduci mappa' : 'Ingrandisci mappa';
+  mappaDettaglio?.invalidateSize();
+}
+
+function avviaModifica(s) {
+  inModifica = s.id;
+  const modulo = $('#segnalazione');
+  for (const nome of ['tipo', 'zona', 'luogo', 'descrizione']) modulo.elements[nome].value = s[nome];
+  scegliPunto(s.lat, s.lon);
+  if ($('#scelta-punto').open) apriMappaScelta();
+  $('#titolo-modulo').textContent = 'Modifica segnalazione';
+  $('#invia').textContent = 'Salva modifiche';
+  $('#annulla').hidden = false;
+  modulo.scrollIntoView();
+}
+
+function chiudiModulo() {
+  inModifica = null;
+  $('#segnalazione').reset();
+  scegliPunto(null, null);
+  $('#scelta-punto').open = false;
+  $('#titolo-modulo').textContent = 'Nuova segnalazione';
+  $('#invia').textContent = 'Invia segnalazione';
+  $('#annulla').hidden = true;
+}
+
 async function mostraSegnalazioni() {
-  const lista = await chiama('segnalazioni');
-  const voci = lista.map((s) => {
+  segnalazioni = await chiama('segnalazioni');
+  const voci = segnalazioni.map((s) => {
     const li = crea('li', '', s.tipo);
-    li.append(
-      crea('strong', `${config.tipi[s.tipo]} – ${s.zona}`),
-      crea('small', `${new Date(s.creato).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })} · ${s.autore}${s.luogo ? ' · ' + s.luogo : ''}`),
+    const corpo = crea('div', '', 'apri');
+    corpo.tabIndex = 0;
+    corpo.setAttribute('role', 'button');
+    corpo.onclick = () => apri(s.id);
+    corpo.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apri(s.id); } };
+    corpo.append(
+      crea('strong', intestazione(s)),
+      crea('small', dettagli(s)),
       crea('p', s.descrizione),
+      crea('span', 'Apri con mappa', 'collegamento'),
     );
+    li.append(corpo);
+    if (s.mia) li.append(pulsante('Modifica', async () => avviaModifica(s)));
     if (io.coordinatore) {
       li.append(pulsante('Cancella', async () => {
         if (!confirm('Cancellare questa segnalazione?')) return;
         await chiama('segnalazioni/' + s.id, 'DELETE');
+        if (inModifica === s.id) chiudiModulo();
         await mostraSegnalazioni();
       }));
     }
     return li;
   });
   $('#elenco').replaceChildren(...(voci.length ? voci : [crea('li', 'Nessuna segnalazione.')]));
+}
+
+// Apre la segnalazione indicata dalla notifica (indirizzo #s=numero).
+function apriDaIndirizzo() {
+  const trovato = location.hash.match(/^#s=(\d+)$/);
+  if (!trovato || io?.stato !== 'approvato') return;
+  history.replaceState(null, '', location.pathname);
+  apri(Number(trovato[1]));
 }
 
 async function mostraIscritti() {
@@ -139,13 +246,28 @@ alInvio('#registrazione', async (dati) => {
   localStorage.setItem('gettone', gettone);
   await disegna();
 });
-alInvio('#segnalazione', async (dati, modulo) => {
-  if (!confirm('Inviare la segnalazione a tutti gli iscritti?')) return;
-  await chiama('segnalazioni', 'POST', dati);
-  modulo.reset();
+alInvio('#segnalazione', async (dati) => {
+  const id = inModifica;
+  if (!id && !confirm('Inviare la segnalazione a tutti gli iscritti?')) return;
+  await chiama(id ? 'segnalazioni/' + id : 'segnalazioni', id ? 'PUT' : 'POST', dati);
+  chiudiModulo();
   await mostraSegnalazioni();
-  avvisa('Segnalazione inviata.');
+  avvisa(id ? 'Segnalazione modificata.' : 'Segnalazione inviata.');
 });
+$('#annulla').onclick = chiudiModulo;
+$('#scelta-punto').addEventListener('toggle', () => { if ($('#scelta-punto').open) apriMappaScelta(); });
+$('#togli-punto').onclick = () => scegliPunto(null, null);
+$('#mia-posizione').onclick = (e) => esegui(e.target, async () => {
+  const { coords } = await new Promise((si, no) => {
+    if (!navigator.geolocation) return no(new Error('Posizione non disponibile.'));
+    navigator.geolocation.getCurrentPosition(si, () => no(new Error('Posizione non disponibile: controlla il permesso.')), { enableHighAccuracy: true, timeout: 10000 });
+  });
+  scegliPunto(coords.latitude, coords.longitude);
+  mappaScelta.setView([coords.latitude, coords.longitude], 17);
+});
+$('#ingrandisci').onclick = () => ingrandisci(!$('#riquadro-mappa').classList.contains('grande'));
+$('#chiudi').onclick = () => $('#dettaglio').close();
+window.addEventListener('hashchange', apriDaIndirizzo);
 for (const s of ['#coordinatore', '#coordinatore-attesa']) {
   alInvio(s, async (dati, modulo) => {
     await chiama('coordinatore', 'POST', dati);
@@ -166,7 +288,11 @@ document.addEventListener('visibilitychange', () => {
   try {
     if ('serviceWorker' in navigator) {
       await navigator.serviceWorker.register('sw.js');
-      navigator.serviceWorker.addEventListener('message', () => mostraSegnalazioni().catch(() => {}));
+      navigator.serviceWorker.addEventListener('message', async (e) => {
+        if (io?.stato !== 'approvato') return;
+        await mostraSegnalazioni().catch(() => {});
+        if (e.data?.apri) apri(e.data.apri);
+      });
     }
     config = await chiama('configurazione');
     const opzioni = (select, voci) => $(select).replaceChildren(
@@ -174,6 +300,7 @@ document.addEventListener('visibilitychange', () => {
     opzioni('[name=tipo]', Object.entries(config.tipi));
     opzioni('[name=zona]', config.zone.map((z) => [z, z]));
     await disegna();
+    apriDaIndirizzo();
   } catch (e) {
     avvisa(e.message);
   }

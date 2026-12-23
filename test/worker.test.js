@@ -132,3 +132,26 @@ test('tentativi limitati, blocco definitivo e cancellazione dei dati', async () 
   assert.equal(await trova('Terzo'), undefined);
   assert.equal((await chiama('GET', 'io', terzo)).stato, 401);
 });
+
+test('modifica solo da chi ha inviato, con punto sulla mappa', async (t) => {
+  const { env, chiama, registra } = await ambiente();
+  env.APPROVAZIONE = 'no';
+  const autore = await registra('Autore');
+  const altro = await registra('Altro');
+  assert.equal((await chiama('POST', 'segnalazioni', autore, { ...furto, lat: 45.7 })).stato, 400);
+  assert.equal((await chiama('POST', 'segnalazioni', autore, { ...furto, lat: 'x', lon: 8 })).stato, 400);
+  const { id } = (await chiama('POST', 'segnalazioni', autore, { ...furto, lat: '45.76', lon: '8.61' })).dati;
+
+  const inviate = [];
+  t.mock.method(globalThis, 'fetch', async () => { inviate.push(1); return new Response(null, { status: 201 }); });
+  const nuova = { ...furto, descrizione: 'Testo corretto', lat: '', lon: '' };
+  assert.equal((await chiama('PUT', `segnalazioni/${id}`, altro, nuova)).stato, 403);
+  assert.equal((await chiama('PUT', `segnalazioni/${id}`, autore, { ...nuova, zona: 'Altrove' })).stato, 400);
+  let [s] = (await chiama('GET', 'segnalazioni', altro)).dati;
+  assert.deepEqual([s.mia, s.lat, s.lon, s.modificato], [0, 45.76, 8.61, null]);
+  assert.equal((await chiama('PUT', `segnalazioni/${id}`, autore, nuova)).stato, 200);
+  [s] = (await chiama('GET', 'segnalazioni', autore)).dati;
+  assert.deepEqual([s.mia, s.descrizione, s.lat], [1, 'Testo corretto', null]);
+  assert.ok(s.modificato);
+  assert.equal(inviate.length, 0);
+});

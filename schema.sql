@@ -23,6 +23,9 @@ CREATE TABLE IF NOT EXISTS segnalazioni (
   zona TEXT NOT NULL,
   luogo TEXT NOT NULL DEFAULT '',
   descrizione TEXT NOT NULL,
+  lat REAL,
+  lon REAL,
+  modificato INTEGER,
   creato INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_segnalazioni_creato ON segnalazioni(creato);

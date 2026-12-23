@@ -31,6 +31,25 @@ function campo(corpo, nome, max, obbligatorio = true) {
 
 const zone = (env) => env.ZONE.split(',').map((z) => z.trim()).filter(Boolean);
 
+// Controlli comuni a nuova segnalazione e modifica.
+function segnalazioneValida(corpo, env) {
+  const tipo = campo(corpo, 'tipo', 30);
+  const zona = campo(corpo, 'zona', 60);
+  const luogo = campo(corpo, 'luogo', 100, false);
+  const descrizione = campo(corpo, 'descrizione', 1000);
+  if (!Object.hasOwn(TIPI, tipo)) throw new Errore(400, 'Tipo di segnalazione non valido');
+  if (!zone(env).includes(zona)) throw new Errore(400, 'Zona non valida');
+  // Il punto sulla mappa è facoltativo: o entrambe le coordinate o nessuna.
+  const numero = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
+  const lat = numero(corpo.lat);
+  const lon = numero(corpo.lon);
+  const valida = (v, max) => Number.isFinite(v) && Math.abs(v) <= max;
+  if ((lat !== null || lon !== null) && !(valida(lat, 90) && valida(lon, 180))) {
+    throw new Errore(400, 'Posizione non valida');
+  }
+  return { tipo, zona, luogo, descrizione, lat, lon };
+}
+
 async function utenteDa(request, env) {
   const gettone = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
   if (!gettone) throw new Errore(401, 'Registrazione richiesta');
@@ -87,10 +106,11 @@ async function avvisaTutti(env, segnalazione, autore) {
 async function api(request, env, ctx) {
   const { pathname } = new URL(request.url);
   const rotta = `${request.method} ${pathname}`;
-  const corpo = request.method === 'POST' ? await request.json().catch(() => ({})) : null;
+  const corpo = ['POST', 'PUT'].includes(request.method) ? await request.json().catch(() => ({})) : null;
 
   if (rotta === 'GET /api/configurazione') {
-    return risposta({ zone: zone(env), tipi: TIPI, chiavePush: env.VAPID_PUBBLICA || '' });
+    const centro = (env.CENTRO || '45.763,8.617').split(',').map(Number);
+    return risposta({ centro, zone: zone(env), tipi: TIPI, chiavePush: env.VAPID_PUBBLICA || '' });
   }
 
   if (rotta === 'POST /api/registrazione') {
@@ -145,32 +165,41 @@ async function api(request, env, ctx) {
     soloApprovati(u);
     await env.DB.prepare('DELETE FROM segnalazioni WHERE creato < ?').bind(limite).run();
     const { results } = await env.DB.prepare(
-      `SELECT s.id, s.tipo, s.zona, s.luogo, s.descrizione, s.creato,
+      `SELECT s.id, s.tipo, s.zona, s.luogo, s.descrizione, s.creato, s.modificato, s.lat, s.lon,
+              s.utente_id = ?1 AS mia,
               u.nome || ' ' || substr(u.cognome, 1, 1) || '.' AS autore
        FROM segnalazioni s JOIN utenti u ON u.id = s.utente_id
-       ORDER BY s.creato DESC LIMIT 100`).all();
+       ORDER BY s.creato DESC LIMIT 100`).bind(u.id).all();
     return risposta(results);
   }
 
   if (rotta === 'POST /api/segnalazioni') {
     soloApprovati(u);
-    const tipo = campo(corpo, 'tipo', 30);
-    const zona = campo(corpo, 'zona', 60);
-    const luogo = campo(corpo, 'luogo', 100, false);
-    const descrizione = campo(corpo, 'descrizione', 1000);
-    if (!Object.hasOwn(TIPI, tipo)) throw new Errore(400, 'Tipo di segnalazione non valido');
-    if (!zone(env).includes(zona)) throw new Errore(400, 'Zona non valida');
+    const { tipo, zona, luogo, descrizione, lat, lon } = segnalazioneValida(corpo, env);
     const adesso = Date.now();
     // Limite e inserimento in un'unica istruzione: richieste contemporanee non lo superano.
     const { meta } = await env.DB.prepare(
-      `INSERT INTO segnalazioni (utente_id, tipo, zona, luogo, descrizione, creato)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6
+      `INSERT INTO segnalazioni (utente_id, tipo, zona, luogo, descrizione, creato, lat, lon)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
        WHERE NOT EXISTS (SELECT 1 FROM segnalazioni WHERE utente_id = ?1 AND creato > ?6 - 60000)
          AND (SELECT COUNT(*) FROM segnalazioni WHERE utente_id = ?1 AND creato > ?6 - 86400000) < 10`)
-      .bind(u.id, tipo, zona, luogo, descrizione, adesso).run();
+      .bind(u.id, tipo, zona, luogo, descrizione, adesso, lat, lon).run();
     if (!meta.changes) throw new Errore(429, 'Hai già inviato una segnalazione: attendi prima di inviarne altre');
     ctx.waitUntil(avvisaTutti(env, { id: meta.last_row_id, tipo, zona, luogo, descrizione }, u.id));
     return risposta({ id: meta.last_row_id }, 201);
+  }
+
+  const modifica = rotta.match(/^PUT \/api\/segnalazioni\/(\d+)$/);
+  if (modifica) {
+    soloApprovati(u);
+    const { tipo, zona, luogo, descrizione, lat, lon } = segnalazioneValida(corpo, env);
+    // Solo chi l'ha inviata può cambiarla. La modifica non manda una nuova notifica.
+    const { meta } = await env.DB.prepare(
+      `UPDATE segnalazioni SET tipo = ?, zona = ?, luogo = ?, descrizione = ?, lat = ?, lon = ?, modificato = ?
+       WHERE id = ? AND utente_id = ? AND creato >= ?`)
+      .bind(tipo, zona, luogo, descrizione, lat, lon, Date.now(), Number(modifica[1]), u.id, limite).run();
+    if (!meta.changes) throw new Errore(403, 'Puoi modificare solo le tue segnalazioni');
+    return risposta({ ok: true });
   }
 
   const cancella = rotta.match(/^DELETE \/api\/segnalazioni\/(\d+)$/);

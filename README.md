@@ -9,9 +9,12 @@ con notifica sui telefoni degli iscritti. Uso privato, vedi `LICENSE` (rupi7800-
 2. Il coordinatore approva l'iscritto (si disattiva con `APPROVAZIONE` = `no` in `wrangler.jsonc`;
    in quel caso chiunque conosca l'indirizzo dell'applicazione può leggere e inviare segnalazioni).
 3. Si sceglie tipo e zona, si scrive la descrizione: gli altri iscritti ricevono la notifica.
-4. Le segnalazioni più vecchie di 30 giorni vengono cancellate.
+4. Chi ha inviato una segnalazione può modificarla (senza una nuova notifica).
+5. Aprendo una segnalazione si vede la mappa, ingrandibile (OpenStreetMap; libreria Leaflet in
+   `public/leaflet`, con la sua licenza). Il punto si indica toccando la mappa o con «Sono qui».
+6. Le segnalazioni più vecchie di 30 giorni vengono cancellate.
 
-Le zone si cambiano nella voce `ZONE` di `wrangler.jsonc`.
+Le zone e il centro della mappa si cambiano nelle voci `ZONE` e `CENTRO` di `wrangler.jsonc`.
 
 ## Prova sul computer
 

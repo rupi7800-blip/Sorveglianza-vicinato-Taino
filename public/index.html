@@ -8,6 +8,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icona-192.png">
   <link rel="apple-touch-icon" href="icona-192.png">
+  <link rel="stylesheet" href="leaflet/leaflet.css">
   <link rel="stylesheet" href="stile.css">
 </head>
 <body>
@@ -35,14 +36,25 @@
       <button id="attiva-notifiche" class="secondario" hidden>🔔 Attiva le notifiche</button>
 
       <form id="segnalazione">
-        <h2>Nuova segnalazione</h2>
+        <h2 id="titolo-modulo">Nuova segnalazione</h2>
         <label>Tipo <select name="tipo" required></select></label>
         <label>Zona <select name="zona" required></select></label>
         <label>Via o punto preciso (facoltativo) <input name="luogo" maxlength="100"></label>
         <label>Descrizione <textarea name="descrizione" required maxlength="1000" rows="4"
           placeholder="Cosa hai visto, quando, quante persone, abbigliamento, veicolo…"></textarea></label>
         <p class="nota">Scrivi solo quello che hai visto. Non indicare nomi di persone.</p>
-        <button>Invia segnalazione</button>
+        <input type="hidden" name="lat"><input type="hidden" name="lon">
+        <details id="scelta-punto">
+          <summary>Segna il punto sulla mappa (facoltativo)</summary>
+          <p class="nota">Tocca la mappa dove è successo.</p>
+          <div id="mappa-scelta" class="mappa"></div>
+          <div class="riga">
+            <button type="button" id="mia-posizione" class="secondario">Sono qui</button>
+            <button type="button" id="togli-punto" class="secondario">Togli il punto</button>
+          </div>
+        </details>
+        <button id="invia">Invia segnalazione</button>
+        <button type="button" id="annulla" class="secondario" hidden>Annulla modifica</button>
       </form>
 
       <section>
@@ -72,7 +84,20 @@
       </form>
     </details>
   </main>
+  <dialog id="dettaglio">
+    <h2 id="d-titolo"></h2>
+    <p id="d-dati" class="nota"></p>
+    <p id="d-testo"></p>
+    <p id="d-senza-punto" class="nota" hidden>Punto preciso non indicato: la mappa mostra Taino.</p>
+    <div id="riquadro-mappa">
+      <div id="mappa-dettaglio" class="mappa"></div>
+      <button type="button" id="ingrandisci" class="secondario">Ingrandisci mappa</button>
+    </div>
+    <button type="button" id="modifica" class="secondario" hidden>Modifica</button>
+    <button type="button" id="chiudi">Chiudi</button>
+  </dialog>
   <footer>Uso privato · rupi7800-blip</footer>
+  <script src="leaflet/leaflet.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
