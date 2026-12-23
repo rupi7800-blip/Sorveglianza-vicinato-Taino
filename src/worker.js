@@ -9,8 +9,8 @@ export const TIPI = {
 const GIORNI_CONSERVAZIONE = 30;
 const MAX_IN_ATTESA = 200;
 const MAX_ALLEGATI = 4;
-// Il deposito KV accetta al massimo 25 MB per file.
-const MAX_BYTE = 20 * 1024 * 1024;
+// Le foto arrivano già rimpicciolite dal telefono: 5 MB bastano largamente.
+const MAX_BYTE = 5 * 1024 * 1024;
 // Si accettano solo i servizi di notifica dei produttori di navigatori.
 const SERVIZI_PUSH = [/^fcm\.googleapis\.com$/, /\.push\.apple\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/];
 
@@ -65,34 +65,7 @@ function riconosci(b) {
   if (inizia(0xff, 0xd8, 0xff)) return 'image/jpeg';
   if (inizia(0x89, 0x50, 0x4e, 0x47)) return 'image/png';
   if (testo(0, 4) === 'RIFF' && testo(8, 12) === 'WEBP') return 'image/webp';
-  if (inizia(0x1a, 0x45, 0xdf, 0xa3)) return 'video/webm';
-  if (testo(4, 8) === 'ftyp') {
-    const marca = testo(8, 12);
-    if (/^(heic|heix|mif1|avif)/.test(marca)) return null;
-    return marca.startsWith('qt') ? 'video/quicktime' : 'video/mp4';
-  }
   return null;
-}
-
-// Nei video MP4/MOV la posizione GPS sta nei riquadri "udta" e "meta": si svuotano senza
-// spostare nulla (diventano "free", stessa lunghezza), così il video resta leggibile.
-export function togliDatiNascosti(b, inizio = 0, fine = b.length) {
-  const vista = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  for (let i = inizio; i + 8 <= fine;) {
-    let lungo = vista.getUint32(i);
-    let testata = 8;
-    if (lungo === 1 && i + 16 <= fine) { lungo = Number(vista.getBigUint64(i + 8)); testata = 16; }
-    if (lungo === 0) lungo = fine - i;
-    if (lungo < testata || i + lungo > fine) return;
-    const nome = String.fromCharCode(...b.subarray(i + 4, i + 8));
-    if (['udta', 'meta', 'uuid'].includes(nome)) {
-      b.set([0x66, 0x72, 0x65, 0x65], i + 4);
-      b.fill(0, i + testata, i + lungo);
-    } else if (['moov', 'trak', 'mdia'].includes(nome)) {
-      togliDatiNascosti(b, i + testata, i + lungo);
-    }
-    i += lungo;
-  }
 }
 
 // Cancella gli allegati scelti, sia il file sia la riga.
@@ -278,13 +251,12 @@ async function api(request, env, ctx) {
     const sua = await env.DB.prepare('SELECT creato FROM segnalazioni WHERE id = ? AND utente_id = ? AND creato >= ?')
       .bind(id, u.id, limite).first();
     if (!sua) throw new Errore(403, 'Puoi aggiungere file solo alle tue segnalazioni');
-    const troppo = new Errore(413, 'File troppo grande: massimo 20 MB');
+    const troppo = new Errore(413, 'Foto troppo grande: massimo 5 MB');
     if (Number(request.headers.get('Content-Length')) > MAX_BYTE) throw troppo;
     const dati = new Uint8Array(await request.arrayBuffer());
     if (dati.length > MAX_BYTE) throw troppo;
     const mime = riconosci(dati);
-    if (!mime) throw new Errore(415, 'Sono ammesse solo foto e video');
-    if (mime === 'video/mp4' || mime === 'video/quicktime') togliDatiNascosti(dati);
+    if (!mime) throw new Errore(415, 'Sono ammesse solo foto');
     const chiave = crypto.randomUUID();
     const { meta } = await env.DB.prepare(
       `INSERT INTO allegati (segnalazione_id, mime, chiave) SELECT ?1, ?2, ?3

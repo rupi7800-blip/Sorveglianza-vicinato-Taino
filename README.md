@@ -13,7 +13,7 @@ con notifica sui telefoni degli iscritti. Uso privato, vedi `LICENSE` (rupi7800-
 5. Aprendo una segnalazione si vede la mappa, ingrandibile (OpenStreetMap; libreria Leaflet in
    `public/leaflet`, con la sua licenza). Il punto si ricava dalla via scritta
    (ricerca OpenStreetMap, che riceve il testo della via) oppure si indica toccando la mappa o con «Sono qui».
-6. Si possono allegare fino a 4 foto o video (20 MB l'uno), visibili solo agli iscritti.
+6. Si possono allegare fino a 4 foto, visibili solo agli iscritti.
 7. Le segnalazioni più vecchie di 30 giorni vengono cancellate.
 
 Ogni segnalazione con via o punto ha il collegamento «Apri in Google Maps»; si può anche incollare

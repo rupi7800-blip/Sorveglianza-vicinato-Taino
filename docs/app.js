@@ -20,7 +20,7 @@ const autorizzazione = () => ({ Authorization: `Bearer ${leggiGettone() || ''}` 
 
 // Rimpicciolisce le foto (e con questo toglie i dati nascosti, posizione compresa).
 async function prepara(file) {
-  if (file.type.startsWith('video/')) return file;
+  if (file.type.startsWith('video/')) throw new Error(`I video non si possono allegare: ${file.name}`);
   let immagine;
   try { immagine = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch {
     throw new Error(`Formato di foto non leggibile: ${file.name}`);
@@ -38,7 +38,7 @@ async function caricaFile(id, files) {
   for (const file of files) {
     try {
       const corpo = await prepara(file);
-      if (corpo.size > 20 * 1024 * 1024) throw new Error(`${file.name} supera i 20 MB`);
+      if (corpo.size > 5 * 1024 * 1024) throw new Error(`${file.name} è troppo grande`);
       const r = await fetch(`/api/segnalazioni/${id}/allegati`, { method: 'POST', headers: autorizzazione(), body: corpo });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).errore || 'Caricamento non riuscito');
     } catch (e) { errori.push(e.message); }
@@ -57,7 +57,7 @@ function mostraAllegati(s) {
   liberaFile();
   for (const a of s.allegati) {
     const riquadro = crea('div');
-    riquadro.append(crea('p', 'Carico il file…', 'nota'));
+    riquadro.append(crea('p', 'Carico la foto…', 'nota'));
     $('#d-allegati').append(riquadro);
     fetch('/api/allegati/' + a.id, { headers: autorizzazione() }).then(async (r) => {
       if (!r.ok) throw new Error();
@@ -65,20 +65,19 @@ function mostraAllegati(s) {
       if (!riquadro.isConnected) return;
       const indirizzo = URL.createObjectURL(dati);
       indirizziTemporanei.push(indirizzo);
-      const video = a.mime.startsWith('video/');
-      const media = crea(video ? 'video' : 'img');
-      media.src = indirizzo;
-      if (video) { media.controls = true; media.playsInline = true; } else { media.alt = 'Foto della segnalazione'; }
-      riquadro.replaceChildren(media);
+      const foto = crea('img');
+      foto.src = indirizzo;
+      foto.alt = 'Foto della segnalazione';
+      riquadro.replaceChildren(foto);
       if (s.mia || io.coordinatore) {
-        riquadro.append(pulsante('Togli questo file', async () => {
-          if (!confirm('Togliere il file?')) return;
+        riquadro.append(pulsante('Togli questa foto', async () => {
+          if (!confirm('Togliere la foto?')) return;
           await chiama('allegati/' + a.id, 'DELETE');
           riquadro.remove();
           await mostraSegnalazioni();
         }));
       }
-    }).catch(() => riquadro.replaceChildren(crea('p', 'File non disponibile.', 'nota')));
+    }).catch(() => riquadro.replaceChildren(crea('p', 'Foto non disponibile.', 'nota')));
   }
 }
 
@@ -304,7 +303,7 @@ async function mostraSegnalazioni() {
       crea('strong', intestazione(s)),
       crea('small', dettagli(s)),
       crea('p', s.descrizione),
-      crea('small', s.allegati.length ? `📎 ${s.allegati.length} tra foto e video` : ''),
+      crea('small', s.allegati.length ? `📎 Foto: ${s.allegati.length}` : ''),
       crea('span', 'Apri con mappa', 'collegamento'),
     );
     li.append(corpo);
@@ -408,7 +407,7 @@ alInvio('#registrazione', async (dati) => {
 alInvio('#segnalazione', async (dati, modulo) => {
   const id = inModifica;
   const files = [...$('#file').files];
-  if (files.length > 4) throw new Error('Al massimo 4 tra foto e video.');
+  if (files.length > 4) throw new Error('Al massimo 4 foto.');
   // Via scritta ma nessun punto: si cerca ora. Se non si trova, si invia lo stesso.
   let nota = '';
   const luogo = modulo.elements.luogo.value.trim();
@@ -420,12 +419,12 @@ alInvio('#segnalazione', async (dati, modulo) => {
   }
   if (!id && !confirm('Inviare la segnalazione a tutti gli iscritti?' + nota)) return;
   const esito = await chiama(id ? 'segnalazioni/' + id : 'segnalazioni', id ? 'PUT' : 'POST', dati);
-  if (files.length) avvisa('Carico foto e video…');
+  if (files.length) avvisa('Carico le foto…');
   const errori = await caricaFile(id || esito.id, files);
   chiudiModulo();
   await mostraSegnalazioni();
   const fatto = (id ? 'Segnalazione modificata.' : 'Segnalazione inviata.') + (id ? nota.replace('\n\n', ' ') : '');
-  avvisa(errori.length ? `${fatto} File non caricati: ${errori.join('; ')}. Usa «Modifica» per riprovare.` : fatto);
+  avvisa(errori.length ? `${fatto} Foto non caricate: ${errori.join('; ')}. Usa «Modifica» per riprovare.` : fatto);
 });
 $('#annulla').onclick = chiudiModulo;
 $('#scelta-punto').addEventListener('toggle', () => { if ($('#scelta-punto').open) apriMappaScelta(); });

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createECDH, createPublicKey, randomBytes, verify } from 'node:crypto';
 import * as ece from 'http_ece';
-import worker, { togliDatiNascosti } from '../src/worker.js';
+import worker from '../src/worker.js';
 
 // Sostituto minimo di D1 sopra SQLite in memoria.
 function d1() {
@@ -164,7 +164,7 @@ test('modifica solo da chi ha inviato, con punto sulla mappa', async (t) => {
   assert.equal(inviate.length, 0);
 });
 
-test('foto e video: controlli, accesso riservato e cancellazione', async () => {
+test('foto: controlli, accesso riservato e cancellazione', async () => {
   const { env, chiama, registra, scambia } = await ambiente();
   env.APPROVAZIONE = 'no';
   const autore = await registra('Autore');
@@ -175,7 +175,8 @@ test('foto e video: controlli, accesso riservato e cancellazione', async () => {
 
   assert.equal((await su(altro, foto)).status, 403);
   assert.equal((await su(autore, new TextEncoder().encode('<html>'))).status, 415);
-  assert.equal((await su(autore, new Uint8Array(20 * 1024 * 1024 + 1))).status, 413);
+  assert.equal((await su(autore, new TextEncoder().encode('....ftypisom'))).status, 415);
+  assert.equal((await su(autore, new Uint8Array(5 * 1024 * 1024 + 1))).status, 413);
   for (let i = 0; i < 4; i++) assert.equal((await su(autore, foto)).status, 201);
   assert.equal((await su(autore, foto)).status, 400);
   assert.equal(env.ALLEGATI.m.size, 4);
@@ -192,27 +193,6 @@ test('foto e video: controlli, accesso riservato e cancellazione', async () => {
   await chiama('POST', 'coordinatore', altro, { codice: env.CODICE_COORDINATORE });
   assert.equal((await chiama('DELETE', `segnalazioni/${id}`, altro)).stato, 200);
   assert.equal(env.ALLEGATI.m.size, 0);
-});
-
-test('toglie la posizione dai video senza cambiarne la lunghezza', () => {
-  const riquadro = (nome, ...contenuto) => {
-    const dentro = Buffer.concat(contenuto);
-    const testa = Buffer.alloc(8);
-    testa.writeUInt32BE(8 + dentro.length);
-    testa.write(nome, 4, 'latin1');
-    return Buffer.concat([testa, dentro]);
-  };
-  const posizione = Buffer.from('+45.7600+008.6100/');
-  const video = new Uint8Array(Buffer.concat([
-    riquadro('ftyp', Buffer.from('isom')),
-    riquadro('moov', riquadro('udta', posizione), riquadro('trak', riquadro('meta', posizione))),
-    riquadro('mdat', Buffer.from('immagini')),
-  ]));
-  const lunghezza = video.length;
-  togliDatiNascosti(video);
-  const dopo = Buffer.from(video).toString('latin1');
-  assert.equal(video.length, lunghezza);
-  assert.ok(!dopo.includes('+45.7600') && !dopo.includes('udta') && dopo.includes('immagini'));
 });
 
 test('accetta solo collegamenti di Google Maps', async () => {
