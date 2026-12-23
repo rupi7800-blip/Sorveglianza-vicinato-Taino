@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#b3261e">
+  <title>Vicinato Taino</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icona-192.png">
+  <link rel="apple-touch-icon" href="icona-192.png">
+  <link rel="stylesheet" href="leaflet/leaflet.css">
+  <link rel="stylesheet" href="stile.css">
+</head>
+<body>
+  <header><h1>Vicinato Taino</h1></header>
+  <a class="emergenza" href="tel:112">Pericolo in corso? Chiama subito il 112</a>
+  <main>
+    <a id="scarica" href="vicinato-taino.apk" download hidden>📲 Scarica l'app Android</a>
+    <p id="avviso" role="status" hidden></p>
+
+    <form id="registrazione" hidden>
+      <h2>Registrati</h2>
+      <p id="nota-iphone" class="nota" hidden><strong>Su iPhone:</strong> prima tocca Condividi → «Aggiungi alla schermata Home», apri l'app da lì e poi registrati.</p>
+      <label>Nome <input name="nome" required maxlength="50" autocomplete="given-name"></label>
+      <label>Cognome <input name="cognome" required maxlength="50" autocomplete="family-name"></label>
+      <label>Indirizzo <input name="indirizzo" required maxlength="120" autocomplete="street-address"></label>
+      <p class="nota">Nome, cognome e indirizzo sono visibili solo al coordinatore. Nelle segnalazioni gli altri iscritti vedono il nome e l'iniziale del cognome.</p>
+      <button>Registrati</button>
+    </form>
+
+    <section id="attesa" hidden>
+      <h2>Richiesta inviata</h2>
+      <p>Il coordinatore deve approvare il tuo accesso.</p>
+      <button id="ricontrolla">Controlla di nuovo</button>
+    </section>
+
+    <div id="app" hidden>
+      <button id="attiva-notifiche" class="secondario" hidden>🔔 Attiva le notifiche</button>
+
+      <form id="segnalazione">
+        <h2 id="titolo-modulo">Nuova segnalazione</h2>
+        <label>Tipo <select name="tipo" required></select></label>
+        <label>Zona <select name="zona" required></select></label>
+        <label>Via o punto preciso (facoltativo) <input name="luogo" maxlength="100"></label>
+        <label>Descrizione <textarea name="descrizione" required maxlength="1000" rows="4"
+          placeholder="Cosa hai visto, quando, quante persone, abbigliamento, veicolo…"></textarea></label>
+        <p class="nota">Scrivi solo quello che hai visto. Non indicare nomi di persone.</p>
+        <label>Foto e video (facoltativi, al massimo 4)
+          <input type="file" id="file" accept="image/*,video/*" multiple></label>
+        <p class="nota">Video fino a 20 MB. Riprendi solo ciò che serve: niente volti di minorenni né interni di case altrui. Non diffondere le immagini fuori dall'applicazione.</p>
+        <input type="hidden" name="lat"><input type="hidden" name="lon">
+        <details id="scelta-punto">
+          <summary>Segna il punto sulla mappa (facoltativo)</summary>
+          <p class="nota">Tocca la mappa dove è successo.</p>
+          <div id="mappa-scelta" class="mappa"></div>
+          <div class="riga">
+            <button type="button" id="mia-posizione" class="secondario">Sono qui</button>
+            <button type="button" id="togli-punto" class="secondario">Togli il punto</button>
+          </div>
+        </details>
+        <button id="invia">Invia segnalazione</button>
+        <button type="button" id="annulla" class="secondario" hidden>Annulla modifica</button>
+      </form>
+
+      <section>
+        <h2>Ultime segnalazioni</h2>
+        <ul id="elenco"></ul>
+      </section>
+
+      <section id="coordinamento" hidden>
+        <h2>Iscritti</h2>
+        <ul id="iscritti"></ul>
+      </section>
+
+      <details id="sono-coordinatore">
+        <summary>Sono il coordinatore</summary>
+        <form id="coordinatore">
+          <label>Codice <input name="codice" type="password" required></label>
+          <button class="secondario">Entra</button>
+        </form>
+      </details>
+    </div>
+
+    <details id="accesso-coordinatore" hidden>
+      <summary>Sono il coordinatore</summary>
+      <form id="coordinatore-attesa">
+        <label>Codice <input name="codice" type="password" required></label>
+        <button class="secondario">Entra</button>
+      </form>
+    </details>
+  </main>
+  <dialog id="dettaglio">
+    <h2 id="d-titolo"></h2>
+    <p id="d-dati" class="nota"></p>
+    <p id="d-testo"></p>
+    <p id="d-senza-punto" class="nota" hidden>Punto preciso non indicato: la mappa mostra Taino.</p>
+    <div id="d-allegati"></div>
+    <div id="riquadro-mappa">
+      <div id="mappa-dettaglio" class="mappa"></div>
+      <button type="button" id="ingrandisci" class="secondario">Ingrandisci mappa</button>
+    </div>
+    <button type="button" id="modifica" class="secondario" hidden>Modifica</button>
+    <button type="button" id="chiudi">Chiudi</button>
+  </dialog>
+  <footer>Uso privato · rupi7800-blip</footer>
+  <script src="leaflet/leaflet.js"></script>
+  <script src="demo.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

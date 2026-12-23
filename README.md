@@ -56,3 +56,8 @@ da origini sconosciute. Funziona con Chrome installato. Su iPhone non esiste APK
 - Il suono è quello di sistema: un'applicazione web non può imporne uno proprio.
 - Chi cambia telefono o cancella i dati del navigatore deve registrarsi di nuovo.
 - Prima dell'uso reale servono un'informativa sulla riservatezza (GDPR) e un responsabile dei dati.
+
+## Versione di prova (GitHub Pages)
+
+`docs/` è l'interfaccia con un servizio finto nel navigatore: i dati restano sul telefono, nessuno riceve
+nulla. Dopo ogni modifica a `public/` o `demo/` rigenerarla con `npm run prova-pages`.

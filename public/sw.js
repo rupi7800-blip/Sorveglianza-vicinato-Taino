@@ -21,7 +21,7 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const id = e.notification.data?.id;
   e.waitUntil(clients.matchAll({ type: 'window' }).then(async (l) => {
-    if (!l[0]) return clients.openWindow(id ? `/#s=${id}` : '/');
+    if (!l[0]) return clients.openWindow(id ? `./#s=${id}` : './');
     await l[0].focus();
     l[0].postMessage({ apri: id });
   }));

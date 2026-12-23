@@ -2,7 +2,7 @@
   "name": "Sorveglianza di vicinato Taino",
   "short_name": "Vicinato Taino",
   "lang": "it",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#f4f1ee",
   "theme_color": "#b3261e",

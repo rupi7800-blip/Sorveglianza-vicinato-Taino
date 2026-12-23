@@ -8,6 +8,7 @@
     "pubblica": "wrangler deploy",
     "database-locale": "wrangler d1 execute vicinato --local --file=schema.sql",
     "chiavi": "node script/chiavi.js",
+    "prova-pages": "sh script/demo.sh",
     "test": "node --test"
   },
   "devDependencies": {
