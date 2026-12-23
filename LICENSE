@@ -1,0 +1,118 @@
+LICENZA D'USO PRIVATO - TUTTI I DIRITTI RISERVATI
+Versione 1.1 - 19 dicembre 2026
+
+Copyright (c) 2026 rupi7800-blip. Tutti i diritti riservati.
+
+Questo documento è la licenza di tutto il software, i testi, i dati, le
+immagini e ogni altro contenuto di questo repository (di seguito "il
+Progetto"), salvo quanto indicato all'articolo 7. L'autore e titolare dei
+diritti è l'utente GitHub "rupi7800-blip" (di seguito "l'Autore").
+
+Il Progetto NON è software libero né open source. Chi lo scarica, lo apre, lo
+esegue o lo consulta accetta questa licenza.
+
+----------------------------------------------------------------------------
+Art. 1 - Cosa è consentito
+----------------------------------------------------------------------------
+L'Autore concede a chi ottiene il Progetto in modo lecito una licenza
+personale, non esclusiva, non trasferibile, non cedibile a terzi, gratuita e
+revocabile, per usare il Progetto soltanto ad USO PRIVATO: cioè per proprio
+uso personale o familiare, senza scopo di lucro e senza renderlo accessibile
+ad altre persone.
+
+Per questo uso privato è consentito anche copiare il Progetto, modificarlo,
+adattarlo e migliorarlo. Le copie e le versioni modificate o migliorate
+restano soggette a questa stessa licenza, devono conservarla e restano
+private: non possono essere condivise né commercializzate (art. 2).
+
+----------------------------------------------------------------------------
+Art. 2 - Cosa NON è consentito senza autorizzazione scritta dell'Autore
+----------------------------------------------------------------------------
+Senza autorizzazione scritta dell'Autore è vietato:
+
+a) usare copie o versioni modificate fuori dall'uso privato di cui all'art. 1;
+b) togliere o sostituire questa licenza nelle copie e nelle versioni
+   modificate o migliorate;
+c) condividere il Progetto, o una sua copia o versione modificata o
+   migliorata, anche in parte, con altri: pubblicarlo, ospitarlo,
+   distribuirlo, prestarlo o renderlo accessibile a terzi, anche
+   gratuitamente (per esempio con un fork pubblico, un sito, un'app o un
+   archivio condiviso);
+d) venderlo, noleggiarlo, concederlo in licenza, offrirlo come servizio o
+   comunque commercializzarlo, anche in parte e anche se modificato o
+   migliorato, e usarlo per produrre un guadagno diretto o indiretto;
+e) rimuovere o alterare questa licenza, l'indicazione dell'Autore o ogni
+   altro avviso di diritto d'autore.
+
+----------------------------------------------------------------------------
+Art. 3 - Autorizzazioni
+----------------------------------------------------------------------------
+Ogni autorizzazione deve essere scritta, data dall'Autore, valere per uno
+scopo preciso e non è mai presunta: il silenzio, la tolleranza o la
+mancanza di controlli non sono autorizzazione. Una autorizzazione si chiede
+all'Autore tramite il suo account GitHub "rupi7800-blip". L'Autore può
+darla, negarla, limitarla nel tempo o subordinarla a un compenso.
+
+----------------------------------------------------------------------------
+Art. 4 - Citazione dell'autore
+----------------------------------------------------------------------------
+In ogni uso consentito o autorizzato deve essere sempre citato l'Autore,
+con la dicitura:
+
+    "rupi7800-blip"
+
+La citazione deve essere visibile, anche nelle copie e nelle versioni
+modificate o migliorate, e non può essere tolta, nascosta o attribuita ad
+altri. Chi presenta il Progetto come opera propria viola
+questa licenza.
+
+----------------------------------------------------------------------------
+Art. 5 - Revoca e provvedimenti
+----------------------------------------------------------------------------
+In caso di uso non conforme a questa licenza la licenza è revocata
+immediatamente e senza preavviso. Dalla revoca chi l'ha ricevuta deve:
+
+a) smettere di usare il Progetto;
+b) cancellare ogni copia in suo possesso o sotto il suo controllo;
+c) ritirare ogni contenuto pubblicato o condiviso.
+
+L'Autore potrà inoltre chiedere la rimozione dei contenuti (anche alle
+piattaforme che li ospitano), il risarcimento dei danni e adottare ogni
+altro provvedimento utile a tutelare i propri diritti, in sede civile e
+penale, ai sensi della legge italiana sul diritto d'autore (L. 22 aprile
+1941, n. 633) e delle altre norme applicabili.
+
+L'Autore può anche revocare la licenza in ogni momento, per qualunque
+motivo, con una comunicazione scritta.
+
+----------------------------------------------------------------------------
+Art. 6 - Nessuna garanzia
+----------------------------------------------------------------------------
+Il Progetto è fornito "così com'è", senza garanzie di alcun tipo. Nei limiti
+consentiti dalla legge, l'Autore non risponde dei danni derivanti dall'uso
+del Progetto; questa limitazione non vale in caso di dolo o colpa grave.
+I contenuti informativi del Progetto (per esempio su salute, alimentazione,
+allenamento, finanza, criptovalute o diritto) non sono consulenza
+professionale e non sostituiscono il parere di un professionista.
+
+----------------------------------------------------------------------------
+Art. 7 - Componenti di terzi
+----------------------------------------------------------------------------
+Librerie, caratteri, immagini, dati e altro materiale di terzi eventualmente
+contenuti nel Progetto restano soggetti alle loro licenze, che questa
+licenza non modifica. Questa licenza si applica solo a quanto è stato creato
+dall'Autore.
+
+----------------------------------------------------------------------------
+Art. 8 - Legge applicabile e foro
+----------------------------------------------------------------------------
+Questa licenza è regolata dalla legge italiana. Per ogni controversia è
+competente il Foro di Varese, salvo il foro inderogabile previsto dalla legge
+a tutela del consumatore.
+
+----------------------------------------------------------------------------
+Art. 9 - Validità
+----------------------------------------------------------------------------
+Se una parte di questa licenza risultasse non valida, le altre parti restano
+valide. Il testo valido è quello conservato nel repository
+"rupi7800-blip/IstruzioniClaude".
