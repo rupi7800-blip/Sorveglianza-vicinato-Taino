@@ -69,6 +69,27 @@ function riconosci(b) {
   return null;
 }
 
+// Nei video MP4/MOV la posizione GPS sta nei riquadri "udta" e "meta": si svuotano senza
+// spostare nulla (diventano "free", stessa lunghezza), così il video resta leggibile.
+export function togliDatiNascosti(b, inizio = 0, fine = b.length) {
+  const vista = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  for (let i = inizio; i + 8 <= fine;) {
+    let lungo = vista.getUint32(i);
+    let testata = 8;
+    if (lungo === 1 && i + 16 <= fine) { lungo = Number(vista.getBigUint64(i + 8)); testata = 16; }
+    if (lungo === 0) lungo = fine - i;
+    if (lungo < testata || i + lungo > fine) return;
+    const nome = String.fromCharCode(...b.subarray(i + 4, i + 8));
+    if (['udta', 'meta', 'uuid'].includes(nome)) {
+      b.set([0x66, 0x72, 0x65, 0x65], i + 4);
+      b.fill(0, i + testata, i + lungo);
+    } else if (['moov', 'trak', 'mdia'].includes(nome)) {
+      togliDatiNascosti(b, i + testata, i + lungo);
+    }
+    i += lungo;
+  }
+}
+
 // Cancella gli allegati scelti, sia il file sia la riga.
 async function cancellaAllegati(env, condizione, ...valori) {
   const { results } = await env.DB.prepare(`SELECT id, chiave FROM allegati WHERE ${condizione}`).bind(...valori).all();
@@ -81,6 +102,8 @@ async function cancellaAllegati(env, condizione, ...valori) {
 async function cancellaScadute(env, limite) {
   await cancellaAllegati(env, 'segnalazione_id IN (SELECT id FROM segnalazioni WHERE creato < ?)', limite);
   await env.DB.prepare('DELETE FROM segnalazioni WHERE creato < ?').bind(limite).run();
+  // Righe rimaste senza segnalazione (cancellata mentre si caricava il file).
+  await cancellaAllegati(env, 'segnalazione_id NOT IN (SELECT id FROM segnalazioni)');
 }
 
 async function utenteDa(request, env) {
@@ -206,7 +229,9 @@ async function api(request, env, ctx) {
               u.nome || ' ' || substr(u.cognome, 1, 1) || '.' AS autore
        FROM segnalazioni s JOIN utenti u ON u.id = s.utente_id
        ORDER BY s.creato DESC LIMIT 100`).bind(u.id).all();
-    const allegati = await env.DB.prepare('SELECT id, segnalazione_id, mime FROM allegati ORDER BY id').all();
+    const allegati = await env.DB.prepare(
+      `SELECT id, segnalazione_id, mime FROM allegati WHERE segnalazione_id IN
+         (SELECT id FROM segnalazioni ORDER BY creato DESC LIMIT 100) ORDER BY id`).all();
     return risposta(results.map((s) => ({
       ...s, allegati: allegati.results.filter((a) => a.segnalazione_id === s.id).map(({ id, mime }) => ({ id, mime })),
     })));
@@ -254,6 +279,7 @@ async function api(request, env, ctx) {
     if (dati.length > MAX_BYTE) throw troppo;
     const mime = riconosci(dati);
     if (!mime) throw new Errore(415, 'Sono ammesse solo foto e video');
+    if (mime === 'video/mp4' || mime === 'video/quicktime') togliDatiNascosti(dati);
     const chiave = crypto.randomUUID();
     const { meta } = await env.DB.prepare(
       `INSERT INTO allegati (segnalazione_id, mime, chiave) SELECT ?1, ?2, ?3
@@ -287,7 +313,7 @@ async function api(request, env, ctx) {
     const file = await env.ALLEGATI.get(a.chiave, 'arrayBuffer');
     if (!file) throw new Errore(404, 'File non trovato');
     return new Response(file, {
-      headers: { 'Content-Type': a.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=3600' },
+      headers: { 'Content-Type': a.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' },
     });
   }
 

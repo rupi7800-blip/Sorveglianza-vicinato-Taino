@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 gradle -p android -q :app:assembleRelease -Pindirizzo="$1"
 cp android/app/build/outputs/apk/release/app-release.apk public/vicinato-taino.apk
 impronta=$(keytool -list -v -keystore "$PORTACHIAVI" -alias vicinato -storepass:env PAROLA_CHIAVE | sed -n 's/.*SHA256: //p')
+[ -n "$impronta" ] || { echo "Impronta del portachiavi non trovata" >&2; exit 1; }
 mkdir -p public/.well-known
 printf '[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"it.taino.vicinato","sha256_cert_fingerprints":["%s"]}}]\n' "$impronta" > public/.well-known/assetlinks.json
 echo "Fatto: public/vicinato-taino.apk (ora ripubblicare con: npm run pubblica)"

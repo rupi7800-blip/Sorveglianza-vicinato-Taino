@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createECDH, createPublicKey, randomBytes, verify } from 'node:crypto';
 import * as ece from 'http_ece';
-import worker from '../src/worker.js';
+import worker, { togliDatiNascosti } from '../src/worker.js';
 
 // Sostituto minimo di D1 sopra SQLite in memoria.
 function d1() {
@@ -192,4 +192,25 @@ test('foto e video: controlli, accesso riservato e cancellazione', async () => {
   await chiama('POST', 'coordinatore', altro, { codice: env.CODICE_COORDINATORE });
   assert.equal((await chiama('DELETE', `segnalazioni/${id}`, altro)).stato, 200);
   assert.equal(env.ALLEGATI.m.size, 0);
+});
+
+test('toglie la posizione dai video senza cambiarne la lunghezza', () => {
+  const riquadro = (nome, ...contenuto) => {
+    const dentro = Buffer.concat(contenuto);
+    const testa = Buffer.alloc(8);
+    testa.writeUInt32BE(8 + dentro.length);
+    testa.write(nome, 4, 'latin1');
+    return Buffer.concat([testa, dentro]);
+  };
+  const posizione = Buffer.from('+45.7600+008.6100/');
+  const video = new Uint8Array(Buffer.concat([
+    riquadro('ftyp', Buffer.from('isom')),
+    riquadro('moov', riquadro('udta', posizione), riquadro('trak', riquadro('meta', posizione))),
+    riquadro('mdat', Buffer.from('immagini')),
+  ]));
+  const lunghezza = video.length;
+  togliDatiNascosti(video);
+  const dopo = Buffer.from(video).toString('latin1');
+  assert.equal(video.length, lunghezza);
+  assert.ok(!dopo.includes('+45.7600') && !dopo.includes('udta') && dopo.includes('immagini'));
 });
