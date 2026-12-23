@@ -17,7 +17,7 @@ const autorizzazione = () => ({ Authorization: `Bearer ${leggiGettone() || ''}` 
 
 // Rimpicciolisce le foto (e con questo toglie i dati nascosti, posizione compresa).
 async function prepara(file) {
-  if (!file.type.startsWith('image/')) return file;
+  if (file.type.startsWith('video/')) return file;
   let immagine;
   try { immagine = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch {
     throw new Error(`Formato di foto non leggibile: ${file.name}`);
@@ -184,6 +184,7 @@ function ingrandisci(grande) {
 
 function avviaModifica(s) {
   inModifica = s.id;
+  $('#file').value = '';
   const modulo = $('#segnalazione');
   for (const nome of ['tipo', 'zona', 'luogo', 'descrizione']) modulo.elements[nome].value = s[nome];
   scegliPunto(s.lat, s.lon);
